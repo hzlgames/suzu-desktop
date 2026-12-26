@@ -9,7 +9,7 @@ const {openStore,personas}=require('../electron/data.cjs')
 const ui=require('../resources/ui.json')
 const jp=require('../resources/personas/rana.ja.json')
 const float=require('../resources/float.json')
-const demo=async t=>{
+const demo=async (t,options={})=>{
   const api=await fixture()
   const db=openStore(':memory:',ui)
   const events=[],captures=[]
@@ -17,17 +17,19 @@ const demo=async t=>{
   const thumb={isEmpty:()=>false,toDataURL:()=>'data:image/png;base64,AAAA',toJPEG:()=>image}
   const sources=[{name:'Suzu 铃音',id:'own',thumbnail:thumb},{name:'QA Test',id:'one',thumbnail:thumb}]
   const safeStorage={
-    isEncryptionAvailable:()=>true,encryptString:()=>Buffer.from('test-cipher'),
-    decryptString:bytes=>{assert.equal(bytes.toString(),'test-cipher');return 'test-token'}
+    isAsyncEncryptionAvailable:async()=>true,encryptStringAsync:async()=>Buffer.from('test-cipher'),
+    decryptStringAsync:async bytes=>{assert.equal(bytes.toString(),'test-cipher');return {result:'test-token'}}
   }
   const desktopCapturer={async getSources(req){captures.push(req);return sources}}
+  const settings=[],systemPreferences={getMediaAccessStatus:()=> 'granted'}
+  const shell={async openExternal(url){settings.push(url)}}
   const chat=createChat({
     store:db,notify:(name,data)=>events.push({name,data}),safeStorage,
-    systemPreferences:{getMediaAccessStatus:()=> 'granted'},desktopCapturer
+    systemPreferences,shell,desktopCapturer,...options
   })
   t.after(()=>{chat.stop();db.close();api.close()})
   const ai={...db.state.ai,preset:'custom',base:api.base,model:'fixture'}
-  return {api,db,chat,ai,safeStorage,desktopCapturer,events,captures,image,sources}
+  return {api,db,chat,ai,settings,shell,systemPreferences,safeStorage,desktopCapturer,events,captures,image,sources}
 }
 test('only explicit endpoints, HTTP limited to loopback, endpoint credentials remain separate', async t=>{
   assert.equal(normalizeEndpoint('https://example.test/v1/chat/completions/'),'https://example.test/v1')
@@ -36,10 +38,10 @@ test('only explicit endpoints, HTTP limited to loopback, endpoint credentials re
     assert.throws(()=>normalizeEndpoint(base),/BAD_URL/)
   }
   const {ai,chat,safeStorage,db,api}=await demo(t)
-  safeStorage.isEncryptionAvailable=()=>false
-  assert.throws(()=>chat.configure({ai,key:'private'}),/LOCKED/)
-  safeStorage.isEncryptionAvailable=()=>true
-  chat.configure({ai,key:'test-token'})
+  safeStorage.isAsyncEncryptionAvailable=async()=>false
+  await assert.rejects(chat.configure({ai,key:'private'}),/LOCKED/)
+  safeStorage.isAsyncEncryptionAvailable=async()=>true
+  await chat.configure({ai,key:'test-token'})
   assert.equal(chat.hasKey(ai.base+'/chat/completions'),true)
   assert.equal(chat.hasKey(ai.base+'/unrelated'),false)
   assert.equal(JSON.stringify(db.state).includes('test-token'),false)
@@ -48,7 +50,7 @@ test('only explicit endpoints, HTTP limited to loopback, endpoint credentials re
   assert.deepEqual(api.requests[0].body.messages,[{role:'user',content:ui.connect.testMsg}])
   await chat.test({ai:{...ai,base:ai.base+'/other'}})
   assert.equal(api.requests[1].headers.authorization,undefined)
-  chat.configure({ai,forget:true})
+  await chat.configure({ai,forget:true})
   assert.equal(chat.hasKey(ai.base),false)
   await assert.rejects(ask({ai:{...ai,base:'https://example.test'},messages:[]}),/NO_KEY/)
 })
@@ -56,10 +58,10 @@ test('untrusted excerpt, vision attachment and context separation; never replay 
   const {ai,db,chat,captures,api,image,events}=await demo(t)
   await assert.rejects(chat.windows(),/OFFLINE/)
   await assert.rejects(chat.send({owner:'rana',text:'QA',excerpt:'sample'}),/OFFLINE/)
-  chat.configure({ai:{...ai,vision:false}})
+  await chat.configure({ai:{...ai,vision:false}})
   await assert.rejects(chat.windows(),/VISION/)
   assert.equal(captures.length,0)
-  chat.configure({ai})
+  await chat.configure({ai})
   const candidates=await chat.windows()
   assert.equal(candidates.length,1)
   assert.equal(candidates[0].name,'QA Test')
@@ -95,13 +97,13 @@ test('untrusted excerpt, vision attachment and context separation; never replay 
 })
 test('discard, stale source and model changes invalidate window selections',async t=>{
   const {chat,ai,sources}=await demo(t)
-  chat.configure({ai})
+  await chat.configure({ai})
   let [item]=await chat.windows()
   chat.clearShot()
   await assert.rejects(chat.choose(item.id),/IMAGE/)
   ;[item]=await chat.windows()
   const shot=await chat.choose(item.id)
-  chat.configure({ai:{...ai,model:'json'}})
+  await chat.configure({ai:{...ai,model:'json'}})
   await assert.rejects(chat.send({owner:'rana',text:'x',attachment:shot.id}),/IMAGE/)
   ;[item]=await chat.windows()
   sources.pop()
@@ -109,22 +111,22 @@ test('discard, stale source and model changes invalidate window selections',asyn
 })
 test('cancel, concurrent sends, provider failures and invalid output cannot persist partial messages',async t=>{
   const {chat,ai,db,api}=await demo(t)
-  chat.configure({ai:{...ai,model:'pending'}})
+  await chat.configure({ai:{...ai,model:'pending'}})
   const pending=chat.send({owner:'rana',text:'partial'})
   for(let i=0;i<50&&!api.requests.length;i++)await delay(10)
   assert.equal(chat.busy(),true)
   await assert.rejects(chat.send({owner:'rana',text:'duplicate'}),/BUSY/)
-  assert.throws(()=>chat.configure({ai}),/BUSY/)
+  await assert.rejects(chat.configure({ai}),/BUSY/)
   chat.stop()
   await assert.rejects(pending,/CANCEL/)
   assert.equal(chat.busy(),false)
-  for(const [model,err] of [['http-401',/AUTH/],['http-429',/RATE/],['http-502',/HTTP 502/],['redirect',/NET/],['bad',/BAD_REPLY/],['empty',/BAD_REPLY/]]){
-    chat.configure({ai:{...ai,model}})
+  for(const [model,err] of [['http-401',/AUTH/],['http-429',/RATE/],['http-502',/HTTP 502/],['redirect',/NET/],['bad',/BAD_REPLY/],['empty',/REPLY_EMPTY/]]){
+    await chat.configure({ai:{...ai,model}})
     await assert.rejects(chat.send({owner:'rana',text:'no save'}),err)
   }
   assert.equal(db.history('rana').length,0)
   assert.ok(!api.requests.some(r=>r.url==='/v1/other'))
-  chat.configure({ai:{...ai,model:'json',json:false}})
+  await chat.configure({ai:{...ai,model:'json',json:false}})
   await chat.send({owner:'rana',text:'ok'})
   assert.equal(api.requests.at(-1).body.response_format,undefined)
   assert.equal(db.history('rana').length,2)
@@ -144,13 +146,13 @@ test('personality, local dialogue and context boundaries',async t=>{
   assert.equal(msgs[0].content.includes(float.translateSchema),false)
   assert.ok(msgs[0].content.includes(db.role.prompt))
   assert.equal(msgs[1].content,'new')
-  chat.configure({ai:{...ai,history:0,model:'qwen3.7-plus',preset:'dashscope'}})
+  await chat.configure({ai:{...ai,history:0,model:'qwen3.7-plus',preset:'dashscope',thinking:'off'}})
   await chat.send({owner:'rana',text:'one'})
   await chat.send({owner:'rana',text:'two'})
   assert.equal(api.requests.at(-1).body.enable_thinking,false)
   assert.equal(api.requests.at(-1).body.messages.length,2)
   assert.ok(api.requests.at(-1).body.messages[0].content.includes(float.translateSchema))
-  chat.configure({ai:{...ai,preset:'openai',model:'gpt-5.4-mini'}})
+  await chat.configure({ai:{...ai,preset:'openai',model:'gpt-5.4-mini'}})
   await chat.send({owner:'rana',text:'three'})
   assert.ok(api.requests.at(-1).body.max_completion_tokens)
   assert.equal(api.requests.at(-1).body.temperature,undefined)
@@ -171,7 +173,7 @@ test('a delayed window listing cannot revive a dismissed preview',async t=>{
   const {chat,desktopCapturer,ai,sources}=await demo(t)
   let finish
   desktopCapturer.getSources=()=>new Promise(resolve=>{finish=resolve})
-  chat.configure({ai})
+  await chat.configure({ai})
   const pending=chat.windows()
   chat.clearShot()
   finish(sources)
@@ -179,7 +181,7 @@ test('a delayed window listing cannot revive a dismissed preview',async t=>{
 })
 test('local crop only submits the bounded selection, not the original, and invalidates old handles',async t=>{
   const {chat,api,ai,sources,image}=await demo(t)
-  chat.configure({ai})
+  await chat.configure({ai})
   const cropped=Buffer.from('bounded selection')
   let rect
   sources[1].thumbnail.getSize=()=>({width:100,height:60})
@@ -204,4 +206,330 @@ test('local crop only submits the bounded selection, not the original, and inval
   await chat.send({owner:'rana',text:'',attachment:next.id})
   assert.ok(api.requests[0].text.includes(cropped.toString('base64')))
   assert.equal(api.requests[0].text.includes(image.toString('base64')),false)
+})
+
+test('DeepSeek screenshots reserve output for the reply and distinguish empty, filtered and truncated responses',async t=>{
+  const {db,ai,image}=await demo(t)
+  const config={...ai,base:'https://api.deepseek.com',preset:'deepseek',thinking:'low',model:'deepseek-flash',json:true}
+  const messages=messagesFor(db.role,[],'看图',image)
+  const requests=[]
+  let choice,stream=true
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    requests.push(JSON.parse(options.body))
+    const packet=JSON.stringify({choices:[choice]})
+    return stream?new Response('data: '+packet+'\n\ndata: [DONE]',{headers:{'Content-Type':'text/event-stream'}}):new Response(packet)
+  })
+  const send=(settings=config,conversation=messages)=>ask({ai:settings,key:'fixture',messages:conversation})
+  for(stream of [true,false]){
+    for(const [finish_reason,content,expected] of [
+      ['length','',/REPLY_TRUNCATED/],['length','{"text":"半句',/REPLY_TRUNCATED/],
+      ['stop','   ',/REPLY_EMPTY/],['content_filter',null,/REPLY_FILTERED/],
+      ['stop','{"text":',/BAD_REPLY/]
+    ]){
+      choice={finish_reason,[stream?'delta':'message']:{content,reasoning_content:'hidden'}}
+      await assert.rejects(send(),expected)
+    }
+    choice={finish_reason:'stop',[stream?'delta':'message']:{content:'{"text":"看到了","ja":"見えた"}'}}
+    assert.equal((await send()).ja,'見えた')
+  }
+  assert.equal(requests.length,12)
+  for(const body of requests){
+    assert.deepEqual(body.thinking,{type:'enabled'})
+    assert.equal(body.reasoning_effort,'low')
+    assert.equal(body.max_tokens,4096)
+    assert.equal(body.response_format.type,'json_object')
+    assert.equal(body.messages.at(-1).content[1].type,'image_url')
+  }
+  await send({...config,thinking:'off'})
+  assert.deepEqual(requests.at(-1).thinking,{type:'disabled'})
+  assert.equal(requests.at(-1).reasoning_effort,undefined)
+  await send({...config,preset:'openai',thinking:'auto'},messagesFor(db.role,[],'你好'))
+  await send({...config,preset:'custom',thinking:'auto',base:'https://api.deepseek.com.example.org'})
+  for(const body of requests.slice(-2)){
+    assert.equal(body.thinking,undefined)
+    assert.equal(body.max_tokens,1600)
+  }
+})
+
+test('a failed screenshot stays available for manual retry without duplicating history',async t=>{
+  const {db,ai,chat,api,events}=await demo(t)
+  await chat.configure({ai:{...ai,vision:true}})
+  const [window]=await chat.windows()
+  const shot=await chat.choose(window.id)
+  const request={owner:'rana',text:'看图',attachment:shot.id}
+  const original=api.response.text
+  api.response.text='　'
+  await assert.rejects(chat.send(request),/BAD_REPLY/)
+  assert.equal(db.history('rana').length,0)
+  assert.equal(api.requests.length,1)
+  assert.equal(chat.busy(),false)
+  api.response.text=original
+  await chat.send(request)
+  assert.equal(api.requests.length,2)
+  assert.equal(db.history('rana').length,2)
+  assert.equal(events.filter(e=>e.name==='reply').length,1)
+  await assert.rejects(chat.send(request),/IMAGE/)
+})
+
+test('thinking settings apply to tests, actual chat and ambient calls',async t=>{
+  const {api,ai,chat}=await demo(t)
+  api.response.speak=true
+  const config={...ai,preset:'deepseek',thinking:undefined}
+  await chat.test({ai:config})
+  assert.equal(api.requests.at(-1).body.reasoning_effort,'low')
+  for(const thinking of ['low','high','max','off','auto']){
+    await chat.configure({ai:{...config,thinking}})
+    await chat.send({owner:'rana',text:'test'})
+    await chat.ambient('short excerpt',new AbortController().signal)
+    for(const {body} of api.requests.slice(-2)){
+      assert.equal(body.thinking?.type,thinking==='auto'?undefined:thinking==='off'?'disabled':'enabled')
+      assert.equal(body.reasoning_effort,['off','auto'].includes(thinking)?undefined:thinking)
+    }
+  }
+  for(const [protocol,thinking,field,expected] of [
+    ['openai','medium','reasoning_effort','medium'],['openai','off','reasoning_effort','none'],
+    ['dashscope','on','enable_thinking',true],['deepseek','max','reasoning_effort','max']
+  ]){
+    await chat.test({ai:{...ai,protocol,thinking}})
+    assert.equal(api.requests.at(-1).body[field],expected)
+  }
+})
+test('custom headers are encrypted, scoped to the exact endpoint and never returned in settings',async t=>{
+  const {api,ai,chat,db,safeStorage}=await demo(t)
+  api.response.speak=true
+  safeStorage.encryptStringAsync=async s=>Buffer.from(s).reverse()
+  safeStorage.decryptStringAsync=async b=>({result:Buffer.from(b).reverse().toString()})
+  const headers='X-Api-Key: private-token\nAuthorization: Token abc:123'
+  await chat.test({ai,headers})
+  assert.equal(chat.hasHeaders(ai.base),false)
+  await chat.configure({ai,headers,key:'separate'})
+  assert.equal(chat.hasHeaders(ai.base),true)
+  assert.ok(!db.key('headers:'+ai.base).toString().includes('private-token'))
+  assert.ok(!JSON.stringify(db.state).includes('private-token'))
+  await chat.send({owner:'rana',text:'test'})
+  await chat.ambient('example',new AbortController().signal)
+  for(const req of api.requests){
+    assert.equal(req.headers.authorization,'Token abc:123')
+    assert.equal(req.headers['x-api-key'],'private-token')
+    assert.ok(!req.text.includes('private-token'))
+  }
+  await chat.test({ai:{...ai,base:ai.base+'/other'}})
+  assert.equal(api.requests.at(-1).headers.authorization,undefined)
+  assert.equal(api.requests.at(-1).headers['x-api-key'],undefined)
+  await chat.test({ai:{...ai,preset:'openai'}})
+  assert.equal(api.requests.at(-1).headers.authorization,'Bearer separate')
+  assert.equal(api.requests.at(-1).headers['x-api-key'],undefined)
+  for(const bad of ['Host: x','X: 1\nx: 2','X: a\rb','bad','Content-Length: 0','Transfer-Encoding: chunked']){
+    await assert.rejects(chat.configure({ai,headers:bad}),/HEADERS/)
+  }
+  await chat.configure({ai,headers:''})
+  assert.equal(chat.hasHeaders(ai.base),false)
+  assert.equal(chat.hasKey(ai.base),true)
+})
+
+test('macOS opens screen recording settings only when permission is missing',{skip:process.platform!=='darwin'},async t=>{
+  const {chat,ai,settings,systemPreferences,sources,captures}=await demo(t)
+  let status='denied'
+  systemPreferences.getMediaAccessStatus=()=>status
+  await assert.rejects(chat.windows(),/OFFLINE/)
+  await chat.configure({ai:{...ai,vision:false}})
+  await assert.rejects(chat.windows(),/VISION/)
+  assert.equal(settings.length,0)
+  await chat.configure({ai})
+  sources.length=0
+  status='granted'
+  assert.deepEqual(await chat.windows(),[])
+  assert.equal(settings.length,0)
+  status='denied'
+  await assert.rejects(chat.windows(),/PERMISSION/)
+  await assert.rejects(chat.windows(),/PERMISSION/)
+  assert.equal(captures.length,1)
+  assert.deepEqual(settings,['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'])
+})
+test('first macOS capture rechecks access after the system prompt or a failed capture',{skip:process.platform!=='darwin'},async t=>{
+  for(const outcome of ['granted','denied','not-determined','restricted']){
+    const {chat,ai,settings,systemPreferences,desktopCapturer}=await demo(t)
+    await chat.configure({ai})
+    let status='not-determined'
+    systemPreferences.getMediaAccessStatus=()=>status
+    desktopCapturer.getSources=async()=>{
+      assert.equal(settings.length,0)
+      status=outcome
+      if(status==='denied')throw Error('capture failed')
+      return []
+    }
+    if(outcome==='granted')assert.deepEqual(await chat.windows(),[])
+    else await assert.rejects(chat.windows(),/PERMISSION/)
+    assert.equal(settings.length,outcome==='granted'?0:1)
+  }
+})
+
+test('DeepSeek keeps assistant history structured and repeats the reply schema on the current turn',async t=>{
+  const {api,db,chat,ai}=await demo(t)
+  await chat.configure({ai:{...ai,preset:'deepseek',thinking:'low',vision:true}})
+  await chat.send({owner:'rana',text:'first'})
+  const [source]=await chat.windows()
+  const shot=await chat.choose(source.id)
+  await chat.send({owner:'rana',attachment:shot.id,text:'second'})
+  const msgs=api.requests.at(-1).body.messages
+  assert.equal(msgs[1].content,'first')
+  assert.deepEqual(JSON.parse(msgs[2].content),{text:api.response.text,ja:api.response.ja,emotion:'happy'})
+  assert.match(msgs[3].content[0].text,/^second\n.*JSON.*text、ja、emotion、gesture/)
+  assert.equal(msgs[3].content[1].type,'image_url')
+  assert.equal(db.history('rana').at(-2).text,'second')
+  const single=messagesFor(db.role,db.history('rana'),'Q',null,'excerpt',false,{preset:'custom',protocol:'deepseek'})
+  assert.equal(JSON.parse(single[2].content).ja,undefined)
+  const input=JSON.parse(single.at(-1).content)
+  assert.equal(input.excerpt,'excerpt')
+  assert.match(input.question,/^Q\n.*text、emotion、gesture/)
+  assert.ok(!JSON.stringify(single).includes('base64'))
+})
+
+test('a pending Keychain prompt is cancellable, bounded, and cannot send a late request',async t=>{
+  const {ai,chat,safeStorage,events,api,db}=await demo(t,{keyTimeout:55})
+  await chat.configure({ai,key:'test-token'})
+  let resolve
+  safeStorage.decryptStringAsync=()=>new Promise(r=>resolve=r)
+  const input={owner:'rana',text:'hello'}
+  const pending=chat.send(input)
+  assert(chat.busy())
+  assert.deepEqual(events.at(-1),{name:'chatProgress',data:{owner:'rana',phase:'credentials'}})
+  await delay(5)
+  chat.stop()
+  await assert.rejects(pending,/CANCEL/)
+  resolve({result:'test-token'})
+  await delay(0)
+  assert(!chat.busy())
+  await assert.rejects(chat.send(input),/KEY_WAIT/)
+  resolve({result:'test-token'})
+  await delay(10)
+  assert.equal(db.history('rana').length,0)
+  assert.equal(api.requests.length,0)
+  safeStorage.decryptStringAsync=async()=>{throw Object.assign(Error('unavailable'),{isTemporarilyUnavailable:true})}
+  await assert.rejects(chat.send(input),/LOCKED/)
+  safeStorage.decryptStringAsync=async()=>({result:'test-token'})
+  await chat.send(input)
+  assert.equal(api.requests.length,1)
+  assert.deepEqual(events.filter(e=>e.name==='chatProgress').slice(-3).map(e=>e.data.phase),['credentials','connecting','generating'])
+})
+test('timed-out credential saves do not overwrite the active configuration afterwards',async t=>{
+  const {ai,chat,safeStorage,db}=await demo(t,{keyTimeout:45})
+  await chat.configure({ai,key:'test-token'})
+  let resolve
+  safeStorage.encryptStringAsync=()=>new Promise(r=>resolve=r)
+  const pending=chat.configure({ai:{...ai,model:'new'},key:'changed'})
+  await assert.rejects(chat.configure({ai,forget:true}),/BUSY/)
+  await assert.rejects(chat.send({owner:'rana',text:'wait'}),/BUSY/)
+  await assert.rejects(pending,/KEY_WAIT/)
+  resolve(Buffer.from('replacement'))
+  await delay(10)
+  assert.equal(db.key(ai.base).toString(),'test-cipher')
+  assert.equal(db.state.ai.model,ai.model)
+  assert.equal(chat.busy(),false)
+})
+test('empty DeepSeek JSON has one bounded recovery only for plain text, no duplicate transcript',async t=>{
+  const {ai,chat,events,db}=await demo(t)
+  await chat.configure({ai:{...ai,preset:'deepseek',json:true}})
+  const requests=[]
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    const body=JSON.parse(options.body)
+    requests.push(body)
+    return new Response(JSON.stringify({choices:[{message:{content:body.response_format?'    ':'{"text":"找到了。"}'},finish_reason:'stop'}]}))
+  })
+  await chat.send({owner:'rana',text:'你好'})
+  assert.equal(requests.length,2)
+  assert.equal(requests[1].response_format,undefined)
+  assert.equal(requests[1].stream,false)
+  assert.equal(db.history('rana').length,2)
+  assert.equal(events.filter(e=>e.data?.phase==='recovering').length,1)
+  await assert.rejects(chat.send({owner:'rana',text:'你好',excerpt:'网页片段'}),/REPLY_EMPTY/)
+  await assert.rejects(chat.ambient('可见片段',new AbortController().signal),/REPLY_EMPTY/)
+  assert.equal(requests.length,4)
+  assert.equal(db.history('rana').length,2)
+})
+test('stop reading at SSE DONE even when the server keeps the connection open',async t=>{
+  const {ai,chat}=await demo(t)
+  await chat.configure({ai})
+  let cancelled=false
+  t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({
+    start(controller){
+      const json=JSON.stringify({choices:[{delta:{content:'{"text":"收到了"}'}}]})
+      controller.enqueue(Buffer.from('data: '+json+'\n\ndata: [DONE]\n\n'))
+    },
+    cancel(){cancelled=true}
+  }),{headers:{'Content-Type':'Text/Event-Stream'}}))
+  const result=await chat.send({owner:'rana',text:'test'})
+  assert.equal(result.at(-1).text,'收到了')
+  assert(cancelled)
+})
+
+test('when a system prompt steals focus, a delayed unlock resumes only future activity',async t=>{
+  const changes=[]
+  const {ai,chat,safeStorage,api}=await demo(t,{keyTimeout:45,onKeyAccess:(_,value)=>changes.push(value)})
+  await chat.configure({ai,key:'test-token'})
+  changes.length=0
+  let resolve,count=0
+  safeStorage.decryptStringAsync=()=>{count++;return new Promise(done=>{resolve=done})}
+  const signal=new AbortController()
+  const pending=chat.ambient('page',signal.signal,{focus:'screen',jpeg:Buffer.from('frame')})
+  await delay(1)
+  signal.abort()
+  await assert.rejects(pending,/CANCEL/)
+  await delay(65)
+  assert.deepEqual(changes,['KEY_WAIT'])
+  assert.equal(count,1)
+  resolve({result:'test-token'})
+  await delay(1)
+  assert.deepEqual(changes,['KEY_WAIT',''])
+  assert.equal(api.requests.length,0)
+})
+
+test('Rana keeps complete examples and strict decoding on DeepSeek Flash with no extra observation on retry',async t=>{
+  const {chat,ai,db,image}=await demo(t)
+  const sent=[]
+  const config={...ai,preset:'deepseek',base:'https://api.deepseek.com',model:'deepseek-flash',thinking:'off',json:true,vision:true}
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(url.href,config.base+'/chat/completions')
+    sent.push(JSON.parse(options.body))
+    const value={speak:true,kind:'aside',anchor:'',text:'琴弦有点滑。',emotion:'neutral',gesture:'talk'}
+    return Response.json({choices:[{message:{content:JSON.stringify(value)}}]})
+  })
+  await chat.configure({ai:config,key:'fake'})
+  const examples=body=>body.messages[0].content.split('\n').filter(line=>line.startsWith('{"speak":true')).map(line=>JSON.parse(line))
+  for(const scene of [{web:true},{jpeg:image,app:'Finder'},{invited:true,web:true,jpeg:image,app:'Chrome'}]){
+    const v=await chat.ambient('新建项目',undefined,scene)
+    assert.equal(v.text,'琴弦有点滑。')
+    const body=sent.at(-1)
+    assert.equal(body.messages.length,2)
+    assert.equal(body.response_format.type,'json_schema')
+    const {strict,schema}=body.response_format.json_schema
+    assert.equal(strict,true)
+    assert.equal(schema.additionalProperties,false)
+    assert.deepEqual(schema.required,['speak','kind','anchor','text','ja','emotion','gesture'])
+    assert.deepEqual(schema.properties.speak.enum,[true])
+    assert.deepEqual(schema.properties.kind.enum,['scene','aside'])
+    assert.deepEqual(examples(body).map(e=>e.kind),['scene','aside'])
+    for(const ex of examples(body))assert.deepEqual(Object.keys(ex),schema.required)
+  }
+  db.update('desktop',{bilingual:false})
+  await chat.ambient('单语场景',undefined,{web:true},undefined,()=>true)
+  assert.equal(sent.length,5)
+  const retry=sent.at(-1)
+  assert(!JSON.stringify(retry).includes('单语场景'))
+  const schema=retry.response_format.json_schema.schema
+  assert.deepEqual(schema.properties.kind.enum,['aside'])
+  assert.deepEqual(schema.properties.anchor.enum,[''])
+  assert.deepEqual(examples(retry).map(e=>e.kind),['aside'])
+  for(const body of sent.slice(-2)){
+    assert(!Object.hasOwn(body.response_format.json_schema.schema.properties,'ja'))
+    assert(examples(body).every(ex=>!Object.hasOwn(ex,'ja')))
+  }
+  assert.equal(db.history('rana').length,0)
+  await chat.configure({ai:{...config,json:false}})
+  await chat.ambient('关闭 JSON 模式')
+  assert.equal(sent.at(-1).response_format,undefined)
+  assert.equal(examples(sent.at(-1)).length,2)
+  await chat.configure({ai:{...config,model:'other'}})
+  await chat.ambient('其他模型')
+  assert.deepEqual(sent.at(-1).response_format,{type:'json_object'})
 })

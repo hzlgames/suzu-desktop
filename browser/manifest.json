@@ -10,9 +10,6 @@
     "storage",
     "contextMenus"
   ],
-  "optional_host_permissions": [
-    "https://*/*"
-  ],
   "background": {
     "service_worker": "worker.js"
   },
@@ -33,5 +30,9 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'; frame-src 'none'; img-src 'self'"
-  }
+  },
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ]
 }

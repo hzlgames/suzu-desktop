@@ -128,6 +128,11 @@ export async function createLive(
       animateFor(Math.min(4500, duration ?? 1800))
       scene.driver.react(emotion, gesture, duration)
     },
+    mouth(level) {
+      if (disposed) return
+      animateFor(180)
+      scene.driver.mouth(level)
+    },
     hit(x, y) {
       return disposed || restoring || stopped ? null : scene.surface.hit(x, y)
     },

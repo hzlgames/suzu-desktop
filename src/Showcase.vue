@@ -56,24 +56,29 @@ function interact(e:MouseEvent){
 function onLeave(){panelStage.value?.gaze(0,0)}
 onMounted(()=>{window.addEventListener('pointermove',pointer);document.addEventListener('mouseleave',onLeave)})
 const stop=listen((kind,v)=>{
+  if(kind==='voice.mouth' && (v===null || !disabled.value))panelStage.value?.mouth?.(v as number|null)
   if((kind==='reply'||kind==='companion') && !disabled.value){
     const reply=v as Reply
     if(reply.owner!==role.value.id)return
     panelStage.value?.react(reply.emotion,reply.gesture,Math.min(5300,Math.max(1900,reply.text.length*125)))
   }
   if(kind==='react'&&!disabled.value){
-    const {key,text:phrase}=v as Reaction
+    const {key,text:phrase,ja}=v as Reaction
     if(key==='play'){
       if(panelStage.value)performMotion(panelStage.value)
       return
     }
     if(key==='change'||key==='greeting')fired=key
     panelStage.value?.react(...reaction(key))
-    if(!['change','greeting'].includes(key) && state.value.desktop.bubble)speak(phrase)
+    if(!['change','greeting'].includes(key) && state.value.desktop.bubble)speak(state.value.desktop.japaneseOnly && ja?ja:phrase)
   }
 })
 watch(panelStage,stage=>{if(stage && fired){stage.react(...reaction(fired));fired=''}})
 watch(()=>role.value.id,()=>text.value='')
+watch(paused,v=>{if(v)panelStage.value?.mouth?.(null)})
+document.addEventListener('visibilitychange',clearMouth)
+function clearMouth(){panelStage.value?.mouth?.(null)}
+onBeforeUnmount(()=>document.removeEventListener('visibilitychange',clearMouth))
 onBeforeUnmount(()=>{clearInterval(clock);stop();clearTimeout(timer);window.removeEventListener('pointermove',pointer);document.removeEventListener('mouseleave',onLeave)})
 </script>
 <template>

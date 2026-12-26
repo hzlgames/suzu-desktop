@@ -107,3 +107,10 @@ select.control{appearance:none;cursor:pointer;padding-right:26px;background-imag
 .fade-enter-active,.fade-leave-active{transition:opacity .18s ease}
 .fade-enter-from,.fade-leave-to{opacity:0}
 @media(max-width:990px),(max-height:660px){:root{--rail:80px;--pad:22px}.rail{gap:3px;padding:39px 8px 13px}.brand{margin-bottom:7px}.rail-link{height:clamp(42px,7.75vh,56px);width:58px}.rail-link.chosen:before{left:-10px}.rail-cut{margin:4px}.view-header{padding-top:32px;padding-bottom:17px}.view-header h1{font-size:21px}.settings-grid{gap:15px}.box{padding:16px}}
+@media(max-height:760px){
+  .rail{gap:3px;padding-block:38px 10px}
+  .rail .brand{height:45px;margin-bottom:4px}
+  .rail .brand img{height:29px}
+  .rail .rail-link{height:clamp(40px,calc((100vh - 199px)/9),60px);min-height:38px;gap:4px}
+  .rail-cut{margin:4px auto}
+}

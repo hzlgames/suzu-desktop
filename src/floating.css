@@ -23,6 +23,6 @@
 }
 .themed-tools svg{width:17px;height:17px;stroke-width:1.9}
 .themed-tools [data-tool="play"] svg{fill:color-mix(in srgb,var(--highlight) 48%,transparent)}
-.themed-tools :is(button,.tool)[data-tool="open"],.themed-tools button:hover{
+.themed-tools :is(button,.tool)[data-tool="look"],.themed-tools button:hover{
   background:var(--pet-accent);color:var(--pet-on);border-color:color-mix(in srgb,var(--pet-on) 28%,transparent)
 }

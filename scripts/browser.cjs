@@ -50,6 +50,7 @@ async function extension(){
   console.log('Suzu-Browser',version,id)
 }
 if(require.main===module) (async()=>{
+ require('./foreground.cjs').buildFocus(process.argv.includes('--all') || process.argv.includes('--native'))
  if(process.argv.includes('--native') || process.argv.includes('--all'))buildNative()
  if(!process.argv.includes('--native'))await extension()
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -149,6 +149,11 @@ test('renders local Cubism 2.1 and modern costumes repeatedly in one JS realm',
       assert.ok(positions[0].x < positions[1].x, name + ' face should follow animated head turn')
       await page.evaluate(() => { stage.gaze(0, 0); stage.react('neutral', 'talk', 2000) })
       await page.waitForFunction(() => params().parammouthopeny > 0.12)
+      await page.evaluate(() => stage.mouth(.85))
+      await page.waitForFunction(() => params().parammouthopeny > .7)
+      await page.evaluate(() => stage.mouth(0))
+      await page.waitForFunction(() => params().parammouthopeny < .015)
+      await page.evaluate(() => stage.mouth(null))
     }
     const from = requests.length
     await page.evaluate(({movement, withExpression}) => {

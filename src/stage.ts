@@ -21,6 +21,7 @@ export type Appearance = {
   y: number // offset -1..1 as proportion of host height
 }
 export interface Stage {
+  mouth?(level:number|null):void
   face?(): {x:number;y:number}|null // estimated eye center, CSS pixels in the host
   gaze(x: number, y: number): void // -1..1, y positive down
   react(emotion: Emotion, gesture: Gesture, duration?: number): void // ms

@@ -1,6 +1,6 @@
 'use strict'
-// The browser never talks to HTTP on localhost. Its single-use native host
-// forwards a length-prefixed request to a per-launch Unix socket / named pipe.
+// Each authenticated native host forwards one request. A listener can only
+// receive a wake-up ID, never page data or a desktop command to execute.
 const net=require('node:net')
 const path=require('node:path')
 const fs=require('node:fs')
@@ -11,7 +11,8 @@ const win=process.platform==='win32'
 const hostFile=spec.host+'.json'
 const runner='suzu-reader'+(win?'.exe':'')
 const okOrigin='chrome-extension://'+spec.id+'/'
-const limit=192*1024
+const limit=1024*1024
+const textLimit=192*1024
 function write(file,data,mode=0o600){
   fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700})
   const tmp=file+'.'+randomBytes(6).toString('hex')
@@ -52,29 +53,45 @@ function register({directory,home,testRoot},enable){
       fs.unlinkSync(file)
   }
 }
-function packet(socket,key,handle){
-  let pending=Buffer.alloc(0),done=false
+function packet(socket,key,handle,listen){
+  let header=Buffer.alloc(4),pending,received=0,done=false
   socket.on('error',()=>socket.destroy())
   socket.setTimeout(10000,()=>socket.destroy())
-  const reply=data=>{
+  const reply=(data,stream=false)=>{
     if(socket.destroyed)return
     const bytes=Buffer.from(JSON.stringify(data))
     const header=Buffer.alloc(4)
     header.writeUInt32LE(bytes.length,0)
-    socket.end(Buffer.concat([header,bytes]))
+    if(stream)socket.write(Buffer.concat([header,bytes]))
+    else socket.end(Buffer.concat([header,bytes]))
   }
   socket.on('data',bytes=>{
-    if(done || pending.length+bytes.length>limit+36)return socket.destroy()
-    pending=Buffer.concat([pending,bytes])
-    if(pending.length<4)return
-    const size=pending.readUInt32LE(0)
-    if(size>limit+32 || size<34 || pending.length>size+4)return socket.destroy()
-    if(pending.length!==size+4)return
+    if(done)return socket.destroy()
+    if(!pending){
+      const count=Math.min(4-received,bytes.length)
+      bytes.copy(header,received,0,count)
+      received+=count
+      if(received<4)return
+      const size=header.readUInt32LE(0)
+      if(size>limit+32 || size<34)return socket.destroy()
+      pending=Buffer.allocUnsafe(size)
+      received=0
+      bytes=bytes.subarray(count)
+    }
+    if(received+bytes.length>pending.length)return socket.destroy()
+    received+=bytes.copy(pending,received)
+    if(received!==pending.length)return
     done=true
-    if(!pending.subarray(4,36).equals(key))return socket.destroy()
+    if(!pending.subarray(0,32).equals(key))return socket.destroy()
     let command
-    try{command=JSON.parse(pending.toString('utf8',36))}catch{return socket.destroy()}
+    try{command=JSON.parse(pending.toString('utf8',32))}catch{return socket.destroy()}
+    if(received>textLimit+32 && (command?.type!=='ask' || typeof command.webImage!=='string'))return socket.destroy()
     pending=null
+    if(command?.type==='listen' && ['chrome','edge'].includes(command.browser)){
+      socket.setTimeout(0)
+      listen(command.browser,data=>reply(data,true))
+      return
+    }
     Promise.resolve().then(()=>handle(command)).then(reply).catch(()=>reply({ok:false,code:'failed'}))
   })
 }
@@ -86,6 +103,16 @@ function createBridge({data,home,root,testRoot,handle}){
   const locations={directory,home,testRoot}
   let server,tmpdir
   const sockets=new Set()
+  const listeners=new Map()
+  function invite(browser,id){
+    let sent=0
+    for(const [socket,listener] of listeners){
+      if(!socket.writable || (browser && browser!==listener.browser))continue
+      listener.send({type:'look',id})
+      sent++
+    }
+    return sent>0
+  }
   function provision(){
     for(const file of spec.files){
       update(path.join(extension,file),fs.readFileSync(path.join(source,'Suzu-Browser',file)))
@@ -97,6 +124,7 @@ function createBridge({data,home,root,testRoot,handle}){
   function close(){
     if(!server)return
     for(const socket of sockets)socket.destroy()
+    listeners.clear()
     server.close()
     server=undefined
     try{fs.rmSync(session,{force:true})}catch{}
@@ -121,8 +149,12 @@ function createBridge({data,home,root,testRoot,handle}){
     }
     server=net.createServer(socket=>{
       sockets.add(socket)
-      socket.on('close',()=>sockets.delete(socket))
-      packet(socket,Buffer.from(key),handle)
+      socket.on('close',()=>{sockets.delete(socket);listeners.delete(socket)})
+      packet(socket,Buffer.from(key),handle,(browser,send)=>{
+        if(listeners.size>=6)return socket.destroy()
+        listeners.set(socket,{browser,send})
+        send({type:'listening'})
+      })
     })
     server.maxConnections=16
     try{
@@ -139,6 +171,6 @@ function createBridge({data,home,root,testRoot,handle}){
     register(locations,false)
     fs.rmSync(session,{force:true})
   }
-  return {extension,start,close,unregister,live:()=>!!server?.listening}
+  return {extension,start,close,unregister,invite,live:()=>!!server?.listening}
 }
 module.exports={createBridge,register,write}

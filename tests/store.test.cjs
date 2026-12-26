@@ -135,3 +135,22 @@ test('cropped Mac portraits rest on the physical edge and keep buttons clear of 
   const full=atRest(petArea(display,false),dimensions(466,false,false))
   assert.equal(full.y+full.height,991)
 })
+
+test('old official DeepSeek Flash profiles keep credentials and honor subsequent changes',t=>{
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'suzu-ai-'))
+  t.after(()=>fs.rmSync(tmp,{force:true,recursive:true}))
+  const file=path.join(tmp,'profile.sqlite')
+  let db=openStore(file,ui)
+  const base='https://api.deepseek.com'
+  db.configure({...db.state.ai,preset:'openai',base,model:'deepseek-flash',thinking:undefined},Buffer.from('fixture'))
+  db.close()
+  db=openStore(file,ui)
+  assert.equal(db.state.ai.preset,'deepseek')
+  assert.equal(db.state.ai.thinking,'low')
+  assert.equal(db.key(base).toString(),'fixture')
+  db.configure({...db.state.ai,thinking:'off'})
+  db.close()
+  db=openStore(file,ui)
+  assert.equal(db.state.ai.thinking,'off')
+  db.close()
+})

@@ -194,12 +194,13 @@ export function createDriver(loaded: Loaded, version: Format, warn: Warning) {
   const byName = new Map([...links.params.values()].map(link => [keyOf(link.id), link]))
   const groupLinks = (name: string, ...defaults: string[]) => {
     const authored = list(record(model.settings.json).Groups).find(group => group.Name === name)
-    const ids = Array.isArray(authored?.Ids) ? authored.Ids : defaults
+    const ids = Array.isArray(authored?.Ids) && authored.Ids.length ? authored.Ids : defaults
     const valid = ids.map(id => byName.get(keyOf(String(id)))).filter((link): link is Link => !!link)
     return [...new Set(valid)]
   }
   const eyes = groupLinks('EyeBlink', 'eyelopen', 'eyeropen')
   const lips = groupLinks('LipSync', 'mouthopeny')
+  let audioLevel:number|null=null, driven=false
 
   let delta = 16, time = 0, blinkAt = 1800 + Math.random() * 3500
   let start = -5000, length = 0, gesture: Gesture = 'idle', emotion: Emotion = 'neutral'
@@ -250,7 +251,7 @@ export function createDriver(loaded: Loaded, version: Format, warn: Warning) {
     if (active) {
       const t = age / length
       const w = Math.sin(Math.min(1, age / 135, (length - age) / 310) * Math.PI * 0.5)
-      if (gesture === 'talk') {
+      if (gesture === 'talk' && !driven) {
         const open = w * (0.22 + 0.14 * Math.sin(age / 42) + 0.07 * Math.sin(age / 27))
         for (const lip of lips) set(lip, lip.read() + open * (lip.max - lip.read()))
       }
@@ -287,6 +288,7 @@ export function createDriver(loaded: Loaded, version: Format, warn: Warning) {
       }
     }
     if (close > 0) for (const eye of eyes) set(eye, eye.read() * (1 - close))
+    if (audioLevel!==null) for (const lip of lips) set(lip, Math.max(0,lip.min) + audioLevel * lip.max * .92)
     for (const [link, value] of forcedParams) link.write(value)
     for (const [link, value] of forcedParts) {
       previousParts.set(link, link.read())
@@ -326,7 +328,12 @@ export function createDriver(loaded: Loaded, version: Format, warn: Warning) {
       x = clamp(h, -1, 1)
       y = -clamp(v, -1, 1)
     },
+    mouth(level:number|null) {
+      audioLevel = level
+      if (level!==null) driven=true
+    },
     react(mood: Emotion, action: Gesture, duration = 1800) {
+      driven=audioLevel!==null
       start = time
       length = clamp(duration, 0, 3600000, 1800)
       gesture = action

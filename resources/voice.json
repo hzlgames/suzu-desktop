@@ -1,0 +1,13 @@
+{
+  "provider": "suzu",
+  "endpoint": "http://127.0.0.1:9881/v1/tts",
+  "language": "ja",
+  "mode": "hybrid",
+  "style": "deadpan",
+  "speed": 1,
+  "volume": 80,
+  "timeout": 18,
+  "method": "POST",
+  "response": "",
+  "body": "{\n  \"model\": \"{{model}}\",\n  \"input\": \"{{text}}\",\n  \"voice\": \"{{voice}}\",\n  \"speed\": \"{{speed}}\",\n  \"response_format\": \"wav\"\n}"
+}

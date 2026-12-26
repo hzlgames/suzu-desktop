@@ -1,13 +1,16 @@
 'use strict'
 const {app,BrowserWindow,ipcMain,Menu,Tray,screen,protocol,dialog,shell,nativeImage,desktopCapturer,
-  safeStorage,systemPreferences,session,clipboard} = require('electron')
+  safeStorage,systemPreferences,session,clipboard,powerMonitor} = require('electron')
 const fs=require('node:fs')
 const path=require('node:path')
 const {openStore,assert,cut,personas,cap}=require('./data.cjs')
 const {createLibrary}=require('./library.cjs')
 const {coreStore,readCore,protocolHandler}=require('./assets.cjs')
 const {createChat}=require('./chat.cjs')
+const {createVoice}=require('./voice.cjs')
+const {macCredentials}=require('./credentials.cjs')
 const {createReader}=require('./reader.cjs')
+const {createVision}=require('./screen.cjs')
 const browse=require('../resources/reader.json')
 const themes=require('./themes.cjs')
 const themeCopy=require('../resources/theme.json')
@@ -39,16 +42,18 @@ const appIcon=path.join(assets,'icon.png')
 protocol.registerSchemesAsPrivileged([{scheme:'suzu',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}])
 let store,cores,library,models=[],chat,tray,pet,panel,observer,quitting=false,visible=true,paused=false
 let issues=[],scanning=false,queue=Promise.resolve(),cursorTimer,refreshWatcher,prevPoint
-let inset=0,greeting,panelReady=false,pendingShare=false,settleTimer
-let reader,pendingDraft
+let inset=0,greeting,panelReady=false,settleTimer
+let reader,pendingDraft,voiceService
+const suspended=new Set()
 const modelColors=new Map()
 let themePreview=null
 let drag=null,ignored=false,hover=false,wantPanel=false,lastPage='home'
 const alive=w=>w && !w.isDestroyed()
 const send=(w,name,value)=>{if(alive(w) && !w.webContents.isDestroyed()) w.webContents.send('suzu:event',name,value)}
 function notify(name,value){
+  voiceService?.announce(name,value)
   send(panel,name,value)
-  if(!['writing','reader','browserQuestion','browserAnswer','readerWarning'].includes(name))send(pet,name,value)
+  if(!['writing','chatProgress','reader','browserQuestion','browserAnswer','readerWarning'].includes(name))send(pet,name,value)
 }
 function activeLook(){return store.role.looks.find(o=>o.id===store.role.active)}
 function visualState(isPet=false,committed=false){
@@ -82,18 +87,19 @@ function snapshot(isPet=false){
   const {desktop,ai,characters,current}=store.state
   const role=store.role
   const shown=activeLook()
-  const list=isPet?[{...role,prompt:'',notes:[],looks:[shown],modelThemes:undefined,theme:undefined}]:characters
+  const list=isPet?[{...role,voice:undefined,prompt:'',notes:[],looks:[shown],modelThemes:undefined,theme:undefined}]:characters.map(({voice,...profile})=>profile)
   const entries=isPet?models.filter(m=>m.id===shown?.modelId):models
   return {
-    current,greeting,characters:list,desktop,ai:isPet?null:ai,platform:process.platform,version:app.getVersion(),visible,paused,
+    current,greeting,characters:list,desktop,voice:voiceService.view(isPet),ai:isPet?null:ai,platform:process.platform,version:app.getVersion(),visible,paused,
     // The first paint can precede the first cursor event, especially on a cold start.
-    toolbarInset:isPet?inset:0,theme:visualState(isPet),
-    hasKey:isPet?false:store.hasKey(ai.base),models:entries.map(asInfo),cores:cores.info(),
+    interest:isPet?reader?.snapshot().interest.value:undefined,toolbarInset:isPet?inset:0,theme:visualState(isPet),
+    hasHeaders:!isPet && ai.preset==='custom' && chat.hasHeaders(ai.base),hasKey:isPet?false:store.hasKey(ai.base),models:entries.map(asInfo),cores:cores.info(),
     scanning,issues:isPet?[]:issues,examples:isPet?[]:(personas[role.id]?.examples || []),
     inbox:isPet?'':inbox,packaged:app.isPackaged,reader:isPet?null:reader?.snapshot()
   }
 }
 function publish(){
+  if(!visible || paused)voiceService?.cancel('pet')
   reader?.sync()
   if(alive(panel))send(panel,'state',snapshot())
   if(alive(pet))send(pet,'state',snapshot(true))
@@ -197,7 +203,7 @@ function mutation(action,body) {
 }
 function afterMutation(old,appearance){
   const changed=store.state.current!==old
-  if(changed) {endDraft(false);chat.stop();greeting=say(store.role,'greeting')}
+  if(changed) {voiceService.clear();endDraft(false);chat.stop();greeting=say(store.role,'greeting')}
   if(alive(pet) && pet.getTitle()!=='Suzu · '+store.role.name)pet.setTitle('Suzu · '+store.role.name)
   if(changed || appearance!==activeLook()?.id){
     themePreview=null
@@ -211,7 +217,7 @@ function afterMutation(old,appearance){
 }
 function react(key) {
   if(!['greeting','change','play','pat','tap','wave','sleep','wake','repeat','idle'].includes(key))return
-  if(key!=='idle')reader?.userAction()
+  reader?.userAction(key==='idle'?'play':key)
   const voice=key==='greeting'?greeting:say(store.role,key==='wave'?'hello':key)
   notify('react',{key,...voice})
 }
@@ -220,6 +226,7 @@ function menuItems(){
   const cfg=store.state.desktop
   const looks=store.role.looks.filter(o=>o.id!=='text')
   return [
+    {label:browse.invite,enabled:visible && !paused && cfg.bubble,click:()=>reader?.invite()},
     {label:n.openPanel,click:()=>open('home')},
     {label:visible?n.hidePet:n.showPet,click:()=>showPet(!visible)},
     {label:ui.extra.resetWindow,click:recover},
@@ -232,7 +239,7 @@ function menuItems(){
     {label:n.library,click:()=>open('library')},
     {label:themeCopy.nav,click:()=>open('theme')},
     {label:browse.nav,click:()=>open('reader')},
-    ...(reader?.snapshot().enabled?[{label:reader.snapshot().ambient?browse.pause:browse.resume,
+    ...(reader?.snapshot().enabled||reader?.snapshot().screen.enabled?[{label:reader.snapshot().ambient?browse.pause:browse.resume,
       click:()=>reader.configure({key:'ambient',value:!reader.snapshot().ambient}).catch(()=>open('reader'))}]:[]),
     {type:'separator'},
     ...['front','locked','pass','quiet'].map(k=>({label:ui.settings[k==='locked'?'lock':k],type:'checkbox',checked:cfg[k],click:()=>applyDesktop({[k]:!cfg[k]})})),
@@ -276,11 +283,6 @@ function prefs(){
   return {preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
     webSecurity:true,webviewTag:false,spellcheck:false,navigateOnDragDrop:false,backgroundThrottling:true}
 }
-function dispatchShare(){
-  if(!pendingShare || !panelReady || !wantPanel)return
-  pendingShare=false
-  send(panel,'share')
-}
 function endDraft(accepted){
   if(!pendingDraft)return
   clearTimeout(pendingDraft.timer)
@@ -300,8 +302,7 @@ function attach(packet){
     dispatchDraft()
   })
 }
-function open(page='home',share=false) {
-  pendingShare=share
+function open(page='home') {
   lastPage=page
   wantPanel=true
   if (mac && !test)app.dock?.show()?.then(settleAfterShow).catch(()=>{})
@@ -310,7 +311,6 @@ function open(page='home',share=false) {
     panel.show()
     panel.focus()
     send(panel,'page',page)
-    dispatchShare()
     return
   }
   const {width,height}=screen.getPrimaryDisplay().workArea
@@ -331,7 +331,6 @@ function open(page='home',share=false) {
       wantPanel=false
       clearPreview()
       endDraft(false)
-      pendingShare=false
       panel.hide()
       chat.clearShot()
       send(panel,'hidden')
@@ -404,6 +403,11 @@ function cursor(){
 }
 function petSignal(kind,payload){
   switch(kind) {
+    case 'voice.cancel':voiceService.cancel('pet');break
+    case 'voice.mouth':
+      if((payload===null || (Number.isFinite(payload) && payload>=0 && payload<=1)) && alive(panel) && panel.isVisible())
+        send(panel,'voice.mouth',payload)
+      break
     case 'themeSample':{
       const id=activeLook()?.modelId
       if(!id || id==='text' || payload?.modelId!==id || modelColors.has(id))break
@@ -415,7 +419,15 @@ function petSignal(kind,payload){
       break
     }
     case 'hit': updateHit(payload===true);break
+    case 'look':void reader?.invite();break
+    case 'idle':{
+      const key=payload===true?'late':'idle'
+      if(reader?.idle())notify('react',{key,...say(store.role,key)})
+      break
+    }
+    case 'pat':reader?.userAction('pat');break
     case 'begin': {
+      reader?.userAction(payload==='head'?'pat':'tap')
       if(store.state.desktop.locked || store.state.desktop.pass || !visible)return
       const {x,y}=screen.getCursorScreenPoint()
       const box=pet.getBounds()
@@ -432,7 +444,7 @@ function petSignal(kind,payload){
       break
     case 'open':open('home');break
     case 'wardrobe':open('wardrobe');break
-    case 'share':open('home',true);break
+    case 'portrait':applyDesktop({portrait:!store.state.desktop.portrait});break
     case 'play':react(payload);break
     case 'menu':
       endDrag()
@@ -537,8 +549,18 @@ async function handle(event,kind,value) {
   const source=who(event)
   assert(source,'UNSUPPORTED')
   if(kind==='state')return {...snapshot(source==='pet'),page:lastPage}
+  if(kind==='voice.audio' && source==='pet'){
+    assert(visible && !paused && !quitting && !suspended.size,'CANCEL')
+    if(!value.part)send(panel,'voice.stop')
+    return voiceService.audio(value)
+  }
   assert(source==='panel','UNSUPPORTED')
   switch(kind) {
+    case 'voice.configure':await voiceService.configure(value);publish();return snapshot()
+    case 'voice.hasKey':return voiceService.hasKey(value)
+    case 'voice.preview':
+      if(!value.test)send(pet,'voice.stop')
+      return voiceService.preview(value)
     case 'save': {
       const {action,body}=value
       if(body?.owner)assert(body.owner===store.role.id)
@@ -551,18 +573,27 @@ async function handle(event,kind,value) {
     case 'chat.clear':
       assert(value.owner===store.role.id && !chat.busy())
       store.clear(value.owner);return true
-    case 'chat.send':reader.userAction();return chat.send(value)
+    case 'chat.send':
+      reader.userAction()
+      try{return await chat.send(value)}finally{if(!quitting)reader.userAction('chat')}
     case 'chat.windows':return chat.windows()
     case 'chat.capture':return chat.choose(value)
     case 'chat.crop':return chat.crop(value)
+    case 'ai.hasHeaders':return chat.hasHeaders(value)
     case 'ai.hasKey':return chat.hasKey(value)
     case 'ai.test':return chat.test(value)
-    case 'ai.configure':endDraft(false);chat.configure(value);publish();return snapshot()
+    case 'ai.configure':endDraft(false);reader.stop();await chat.configure(value);publish();return snapshot()
     case 'reader.configure': {
       const result=await reader.configure(value)
       if(value.key==='disconnect')endDraft(false)
       return result
     }
+    case 'reader.inspect':return reader.inspect()
+    case 'reader.image':return reader.previewImage()
+    case 'reader.apps':return reader.applications()
+    case 'reader.permission':return chat.requestScreen()
+    case 'reader.unlock':return chat.unlock()
+    case 'reader.forget':reader.clearPreview();return true
     case 'reader.open':
       assert(reader.snapshot().live,'BRIDGE')
       if(!test)assert(!(await shell.openPath(reader.folder)),'BRIDGE')
@@ -591,6 +622,7 @@ function ipc(){
     if(source==='pet')return petSignal(kind,payload)
     if(source!=='panel')return
     switch(kind) {
+      case 'voice.cancel':voiceService.cancel('panel');break
       case 'themePreview':
         if(!payload){clearPreview();break}
         if(!wantPanel || !panel.isVisible())break
@@ -604,7 +636,7 @@ function ipc(){
         if(wantPanel && visible && !paused && store.state.desktop.bubble)send(pet,'themeTry',true)
         break
       case 'ready':
-        panelReady=true;dispatchShare();dispatchDraft()
+        panelReady=true;dispatchDraft()
         if(reader.pending())send(panel,'browserQuestion',reader.pending())
         break
       case 'browserAttached':
@@ -649,11 +681,29 @@ async function start(){
   library=createLibrary(path.join(data,'library'))
   store=openStore(path.join(data,'suzu.sqlite'),ui)
   greeting=say(store.role,'greeting')
-  chat=createChat({store,safeStorage,desktopCapturer,systemPreferences,notify,
+  const credentials=mac && app.isPackaged?macCredentials({root,store,safeStorage}):safeStorage
+  voiceService=createVoice({store,safeStorage:credentials,packDir:path.join(dev?path.join(assets,'private'):root,'voices/rana')})
+  chat=createChat({store,safeStorage:credentials,desktopCapturer,systemPreferences,shell,notify,wantsJa:voiceService.wantsJa,
+    onKeyAccess:(base,issue)=>{if(!quitting)reader?.keyAccess(base,issue)},
     ownSources:()=>[panel,pet].filter(alive).map(w=>w.getMediaSourceId())})
-  reader=createReader({store,chat,data,root,home:app.getPath('home'),testRoot:test?process.env.SUZU_TEST_ROOT:null,popupColors,
+  let menuReader=''
+  const vision=createVision({root,screen,desktopCapturer,nativeImage,powerMonitor,systemPreferences})
+  reader=createReader({store,chat,data,root,vision,home:app.getPath('home'),testRoot:test?process.env.SUZU_TEST_ROOT:null,popupColors,
     available:()=>visible && !paused && !quitting && alive(pet) && pet.isVisible(),attach,
-    notify:(name,value)=>{notify(name,value);if(name==='reader')refreshMenu()}})
+    notify:(name,value)=>{
+      if(name==='reader')send(pet,'interest',value.interest.value)
+      if(name==='observing')return send(pet,name,value)
+      if(name==='reading' && alive(pet)){
+        const b=pet.getBounds(),area=screen.getDisplayMatching(b).workArea
+        const toward=(area.x+area.width/2-b.x-b.width/2)/area.width
+        return send(pet,name,{...value,toward:Math.max(-.84,Math.min(.84,toward*2.3))})
+      }
+      notify(name,value)
+      if(name==='reader' && menuReader!==value.enabled+':'+value.ambient+':'+value.screen.enabled){
+        menuReader=value.enabled+':'+value.ambient+':'+value.screen.enabled
+        refreshMenu()
+      }
+    }})
   protocol.handle('suzu',protocolHandler(path.join(project,'dist'),library,cores))
   ipc()
   models=await library.list()
@@ -661,6 +711,10 @@ async function start(){
   if(!test)makeTray()
   makePet()
   await reader.start()
+  for(const [pause,resume] of [['suspend','resume'],['lock-screen','unlock-screen'],['user-did-resign-active','user-did-become-active']]){
+    powerMonitor.on(pause,()=>{suspended.add(pause);reader.suspend(true);notify('voice.stop')})
+    powerMonitor.on(resume,()=>{suspended.delete(pause);if(!suspended.size)reader.suspend(false)})
+  }
   const background=process.argv.includes('--start-hidden') || (mac && app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin)
   if(process.argv.includes('--theme'))open('theme')
   else if(process.argv.includes('--reader'))open('reader')
@@ -684,6 +738,7 @@ app.on('before-quit',()=>{
   quitting=true
   endDraft(false)
   reader?.close()
+  voiceService?.clear()
   chat?.stop()
   clearInterval(cursorTimer)
   clearTimeout(settleTimer)

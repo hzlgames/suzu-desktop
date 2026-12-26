@@ -4,6 +4,7 @@ import {AppWindow,Check,FolderOpen,Hand,Keyboard,Monitor,Palette,RotateCcw,Shiel
 import {state,t,navigate,save,perform,call,signal,type Desktop} from './store'
 import themeCopy from '../resources/theme.json'
 import Toggle from './Toggle.vue'
+import SubtitleSelect from './SubtitleSelect.vue'
 import floating from '../resources/float.json'
 import c from '../resources/controls.json'
 import extra from '../resources/extra.json'
@@ -25,7 +26,6 @@ const items=[
 const actions=[
   {key:'follow',label:s.follow,hint:s.followHint},
   {key:'bubble',label:s.bubble,hint:s.bubbleHint},
-  {key:'bilingual',label:floating.bilingual,hint:floating.bilingualHint},
   {key:'quiet',label:s.quiet,hint:s.quietHint}
 ] as const
 function apply(key:keyof Desktop,val:number|string|boolean){save('desktop',{[key]:val})}
@@ -76,6 +76,7 @@ watch(()=>settings.value.size,v=>size.value=v)
       <div class="config-column">
         <div class="box">
           <h2 class="section-title"><Hand/>{{c.actions}}</h2>
+          <SubtitleSelect/>
           <div class="switch-row" v-for="item in actions" :key="item.key">
             <div><h4>{{item.label}}</h4><p class="field-note">{{item.hint}}</p></div>
             <Toggle :checked="settings[item.key]" :label="item.label" @change="apply(item.key,$event)"/>

@@ -13,14 +13,16 @@ import ConnectionView from './ConnectionView.vue'
 import ReaderView from './ReaderView.vue'
 import ThemeView from './ThemeView.vue'
 import SettingsView from './SettingsView.vue'
+import VoiceView from './VoiceView.vue'
+import {AudioLines} from '@lucide/vue'
 import brand from '../resources/brand.svg'
 import './panel.css'
 
 const items=[
   {id:'home',icon:MessageCircle},{id:'wardrobe',icon:Shirt},{id:'library',icon:Boxes},
-  {id:'persona',icon:BookHeart},{id:'connect',icon:Cable},{id:'reader',icon:BookOpenText},{id:'theme',icon:Palette},{id:'settings',icon:Settings2}
+  {id:'persona',icon:BookHeart},{id:'connect',icon:Cable},{id:'voice',icon:AudioLines},{id:'reader',icon:BookOpenText},{id:'theme',icon:Palette},{id:'settings',icon:Settings2}
 ] as const
-const keys=[1,2,3,4,5,7,8,6]
+const keys=[1,2,3,4,5,9,7,8,6]
 const isMac=computed(()=>state.value.platform==='darwin')
 const dragging=ref(false)
 let depth=0
@@ -95,6 +97,7 @@ onMounted(()=>{
     <LibraryView v-if="page==='library'"/>
     <ProfileView v-if="page==='persona'"/>
     <ConnectionView v-if="page==='connect'"/>
+    <VoiceView v-if="page==='voice'" :key="state.current"/>
     <ReaderView v-if="page==='reader'"/>
     <ThemeView v-if="page==='theme'"/>
     <SettingsView v-if="page==='settings'"/>

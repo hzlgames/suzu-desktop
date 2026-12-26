@@ -1,7 +1,7 @@
 {
   "name": "suzu-desktop",
   "productName": "Suzu",
-  "version": "0.3.0",
+  "version": "0.5.7",
   "private": true,
   "description": "铃音 · 可换装的 Live2D 桌面伙伴",
   "main": "electron/main.cjs",
@@ -25,17 +25,22 @@
     "build:browser": "node scripts/browser.cjs",
     "build:native": "node scripts/browser.cjs --all",
     "test:theme": "node scripts/theme-smoke.cjs",
-    "test:browser": "node scripts/browser-smoke.cjs"
+    "test:voice": "node scripts/voice-smoke.cjs",
+    "test:browser": "node scripts/browser-smoke.cjs",
+    "test:companion": "node scripts/companion-smoke.cjs"
   },
   "dependencies": {
     "yauzl": "3.4.0"
   },
   "devDependencies": {
+    "@electron/fuses": "1.8.0",
+    "@electron/osx-sign": "1.3.3",
     "@fontsource-variable/nunito": "6.0.0",
     "@jannchie/pixi-live2d-display": "1.4.0",
     "@lucide/vue": "1.96.0",
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "6.1.2",
+    "app-builder-lib": "26.18.0",
     "defuddle": "0.19.13",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
@@ -50,6 +55,7 @@
   },
   "build": {
     "appId": "local.suzu.desktop",
+    "afterPack": "./scripts/sign-mac.cjs",
     "asar": true,
     "files": [
       "dist/**",
@@ -63,17 +69,19 @@
     "mac": {
       "category": "public.app-category.lifestyle",
       "icon": "resources/icon.icns",
-      "identity": "-",
+      "identity": null,
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSScreenCaptureUsageDescription": "截图仅在本地预览，点击发送后才会传给所选模型，不会保存原图。"
+        "NSScreenCaptureUsageDescription": "用于手动分享画面，或在你开启屏幕陪伴后，将当前屏幕的缩小截图发给所选模型。截图不保存到磁盘。"
       },
       "extraResources": [
         {
           "from": "integrations",
           "to": "integrations",
           "filter": [
-            "suzu-reader"
+            "suzu-reader",
+            "suzu-focus.node",
+            "suzu-credentials"
           ]
         }
       ]
@@ -86,7 +94,8 @@
           "from": "integrations",
           "to": "integrations",
           "filter": [
-            "suzu-reader.exe"
+            "suzu-reader.exe",
+            "suzu-focus.exe"
           ]
         }
       ]

@@ -10,8 +10,8 @@ export const help=errors.help
 export type Outfit={id:string;name:string;modelId:string;look:Appearance;favorite?:boolean}
 export type Profile={id:string;name:string;roman:string;tagline:string;prompt:string;active:string;looks:Outfit[];notes:{id:string;text:string;time:number}[];theme?:ThemeValue;modelThemes?:Record<string,ThemeValue>}
 export type Model={id:string;name:string;version:2|3;entry:string;label:string;warnings:string[];generated:boolean;motions:number;expressions:number;textures:number;performance:boolean}
-export type Desktop={toolbar:boolean;bilingual:boolean;portrait:boolean;eco:boolean;background:"daylight"|"evening"|"auto";size:number;sleep:number;follow:boolean;front:boolean;pass:boolean;panel:boolean;locked:boolean;auto:boolean;bubble:boolean;quiet:boolean}
-export type AI={preset:'offline'|'dashscope'|'openai'|'ollama'|'custom';base:string;model:string;temperature:number;json:boolean;vision:boolean;history:number}
+export type Desktop={toolbar:boolean;bilingual:boolean;japaneseOnly:boolean;portrait:boolean;eco:boolean;background:"daylight"|"evening"|"auto";size:number;sleep:number;follow:boolean;front:boolean;pass:boolean;panel:boolean;locked:boolean;auto:boolean;bubble:boolean;quiet:boolean}
+export type AI={preset:'offline'|'doubao'|'deepseek'|'dashscope'|'openai'|'ollama'|'custom';thinking:'auto'|'off'|'on'|'low'|'medium'|'high'|'xhigh'|'max';protocol?:'deepseek'|'openai'|'dashscope';base:string;model:string;temperature:number;json:boolean;vision:boolean;history:number}
 export type Message={id:number;time:number;owner:string;author:'assistant'|'user';text:string;ja?:string;excerpt:0|1;image:0|1;mode:'ai'|'offline';emotion?:Emotion}
 export type Shot={id:string;name:string;image:string;cropped?:boolean}
 export type Crop={x:number;y:number;right:number;bottom:number}
@@ -19,10 +19,21 @@ export type Speech={text:string;ja?:string}
 export type Reaction=Speech&{key:string}
 export type Reply=Speech&{owner:string;emotion:Emotion;gesture:Gesture}
 export type Cursor={x:number;y:number;sx:number;sy:number;inset:number;drag:boolean}
-export type Page='home'|'wardrobe'|'library'|'persona'|'connect'|'settings'|'reader'|'theme'
-export type Reader={enabled:boolean;ambient:boolean;minutes:number;cloud:boolean;live:boolean;seen:boolean;failed:boolean}
-export type State={current:string;greeting:Speech;characters:Profile[];desktop:Desktop;ai:AI;platform:string;version:string;visible:boolean;paused:boolean;packaged:boolean;toolbarInset:number;
-  theme:ThemeState;reader:Reader;hasKey:boolean;models:Model[];cores:Record<2|3,string>;scanning:boolean;issues:string[];inbox:string;page?:Page;examples:{user:string;assistant:string}[]}
+export type Page='home'|'wardrobe'|'library'|'persona'|'connect'|'voice'|'settings'|'reader'|'theme'
+export type ReaderPulse={
+  step:''|'credentials'|'connecting'|'generating'|'checking'
+  phase:'waiting'|'notYet'|'thinking'|'cancelled'|'unchanged'|'spoken'|'silent'|'local'|'aside'|'fallback'|'noTopic'|'error'
+  eventAt:number;detail:'subtitle'|'video'|'article'|'comments'|'screen'|'visual'|'';failure:string;lastSeen:number
+  lastRead:number;lastReply:string;hasImage:boolean
+  lastWeb:null|{at:number;trigger:'auto'|'eye'|'ask';image:boolean;visualOnly?:boolean;why:''|'form'|'private'|'comments'|'off'|'extension'|'unavailable'|'manual'}
+  started:number;latency:number;until:number;inspectUntil:number
+  stats:{read:number;calls:number;spoken:number;errors:number;stale:number}
+}
+export type ScreenApp={id:string;name:string}
+export type Reader={interest:{value:number;chance:number;running:boolean;source:string;previousChance:number|null;seconds:number};invited:boolean;enabled:boolean;ambient:boolean;minutes:number;spread:number;cloud:boolean;publicWeb:boolean;relaxed:boolean;locked:boolean;live:boolean;seen:boolean;failed:boolean;pulse:ReaderPulse
+  screen:{enabled:boolean;available:boolean;phase:string;app:string;images:number;excluded:ScreenApp[]}}
+export type State={voice:import('./voice').Voice;interest?:number;current:string;greeting:Speech;characters:Profile[];desktop:Desktop;ai:AI;platform:string;version:string;visible:boolean;paused:boolean;packaged:boolean;toolbarInset:number;
+  theme:ThemeState;reader:Reader;hasKey:boolean;hasHeaders:boolean;models:Model[];cores:Record<2|3,string>;scanning:boolean;issues:string[];inbox:string;page?:Page;examples:{user:string;assistant:string}[]}
 export type Scan={added:number;count:number;warnings:string[]}
 type Packet<T>={ok:boolean;data:T;error?:string;code?:string}
 declare global {

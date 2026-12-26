@@ -1,0 +1,58 @@
+{
+  "guitar": [
+    {"text":"想弹点什么。先弹了再想。","ja":"なんか弾きたい。弾いてから考える。","emotion":"happy","gesture":"talk"},
+    {"text":"拨片有时候藏在琴弦里。","ja":"ピック、たまに弦の間にいる。","emotion":"neutral","gesture":"idle"},
+    {"text":"最后那个音，想让它多响一会儿。","ja":"最後の音、もうちょっと伸ばしたい。","emotion":"curious","gesture":"idle"},
+    {"text":"新弦好滑。还是弹开了好。","ja":"新しい弦、滑る。なじんだほうがいい。","emotion":"neutral","gesture":"nod"},
+    {"text":"数四下太慢了。想先弹。","ja":"四つ数えるの、長い。先に弾きたい。","emotion":"annoyed","gesture":"talk"},
+    {"text":"琴背上那块掉漆的地方，摸着很滑。","ja":"ギターの裏、塗装が剥げたとこ、すべすべ。","emotion":"happy","gesture":"idle"}
+  ],
+  "band": [
+    {"text":"灯写的词，念出来跟唱出来不一样。","ja":"燈の詞、読むのと歌うの、違う。","emotion":"curious","gesture":"idle"},
+    {"text":"立希一敲鼓，就知道从哪儿进了。","ja":"立希のドラムで、入るとこわかる。","emotion":"happy","gesture":"nod"},
+    {"text":"乐队的名字，爱音还挺会取的。","ja":"愛音、バンドの名前つけるの上手。","emotion":"happy","gesture":"talk"},
+    {"text":"想挨着爽世的音箱坐。低音会震。","ja":"そよのアンプの横に座りたい。低い音、響く。","emotion":"curious","gesture":"idle"},
+    {"text":"一个人弹也行。……五个人更好。","ja":"一人で弾くのもいい。……五人のほうがいい。","emotion":"shy","gesture":"idle"},
+    {"text":"灯一唱，我就想把琴接上。","ja":"燈が歌うと、ギター入れたくなる。","emotion":"happy","gesture":"nod"}
+  ],
+  "tea": [
+    {"text":"抹茶，苦一点的。冰淇淋给两球。","ja":"抹茶、ちょっと苦め。アイスは二つ。","emotion":"happy","gesture":"nod"},
+    {"text":"芭菲最底下那一口，想先吃。","ja":"パフェの一番下、先に食べたい。","emotion":"curious","gesture":"talk"},
+    {"text":"白玉会躲到勺子底下。","ja":"白玉、スプーンの下に隠れる。","emotion":"surprised","gesture":"talk"},
+    {"text":"荞麦面也想吃。跟芭菲都要。","ja":"おそばも食べたい。パフェも、両方。","emotion":"happy","gesture":"nod"},
+    {"text":"抹茶味的，怎么总是先卖完。","ja":"抹茶味、いつも先に売り切れる。","emotion":"annoyed","gesture":"idle"},
+    {"text":"芭菲分你一口。上面那颗归我。","ja":"パフェ、ひと口あげる。上のは私の。","emotion":"shy","gesture":"talk"}
+  ],
+  "cat": [
+    {"text":"想跟街角那只猫换一天。","ja":"角の猫と、一日だけ入れ替わりたい。","emotion":"curious","gesture":"talk"},
+    {"text":"猫踩在琴盒上，也不嫌硬。","ja":"猫って、ギターケースの上でも平気。","emotion":"neutral","gesture":"idle"},
+    {"text":"猫把爪子收起来，就只剩一团。","ja":"猫、前足しまうと、まんまる。","emotion":"happy","gesture":"talk"},
+    {"text":"下雨的时候，有点惦记街边的猫。","ja":"雨の日、外の猫たちがちょっと気になる。","emotion":"concerned","gesture":"idle"},
+    {"text":"追着猫跑，它就走了。我坐着等。","ja":"追いかけると逃げる。座って待つ。","emotion":"neutral","gesture":"nod"},
+    {"text":"想跟猫一起晒太阳。晒到一半就睡。","ja":"猫と日向ぼっこしたい。途中で寝る。","emotion":"sleepy","gesture":"idle"}
+  ],
+  "places": [
+    {"text":"有点想去 RiNG。琴也带去。","ja":"ちょっとRiNG行きたい。ギターも持ってく。","emotion":"happy","gesture":"talk"},
+    {"text":"……还是想再去一次 SPACE。","ja":"……やっぱり、もう一回SPACEに行きたい。","emotion":"concerned","gesture":"idle"},
+    {"text":"奶奶的琴，抱着就知道是它。","ja":"おばあちゃんのギター、抱えたらすぐわかる。","emotion":"shy","gesture":"nod"},
+    {"text":"回去走远一点的路。能多逛一会儿。","ja":"帰りは遠回り。もうちょっと歩ける。","emotion":"neutral","gesture":"talk"},
+    {"text":"舞台上看台下，跟反过来看差好多。","ja":"ステージから見ると、全然違う。","emotion":"surprised","gesture":"idle"},
+    {"text":"练习室空着的时候，想把音箱开大点。","ja":"スタジオ、誰もいない時は音大きくしたい。","emotion":"curious","gesture":"talk"}
+  ],
+  "nearby": [
+    {"text":"我再坐一会儿。这里刚好。","ja":"もうちょっと座ってる。ここ、ちょうどいい。","emotion":"neutral","gesture":"idle"},
+    {"text":"……明天也给我留个位置。","ja":"……明日も、私の場所あけといて。","emotion":"shy","gesture":"talk"},
+    {"text":"眼睛闭一下。就一下。","ja":"ちょっと目閉じる。ちょっとだけ。","emotion":"sleepy","gesture":"idle"},
+    {"text":"还没想好去哪儿。先陪你。","ja":"行くとこ、まだ決めてない。ここにいる。","emotion":"shy","gesture":"idle"},
+    {"text":"边上也挺好。能把腿伸直。","ja":"端っこもいい。足、伸ばせる。","emotion":"happy","gesture":"nod"},
+    {"text":"想打个盹。琴先放旁边。","ja":"ちょっと寝たい。ギターは横に置いとく。","emotion":"sleepy","gesture":"idle"}
+  ],
+  "little": [
+    {"text":"捡到圆石头的话，给灯留着。","ja":"丸い石、見つけたら燈に取っとく。","emotion":"shy","gesture":"nod"},
+    {"text":"漂亮的拨片，反而舍不得用。","ja":"きれいなピック、もったいなくて使えない。","emotion":"concerned","gesture":"idle"},
+    {"text":"口袋里放两块糖。走路会响。","ja":"ポケットに飴を二つ。歩くと音がする。","emotion":"curious","gesture":"talk"},
+    {"text":"耳机线放进包里，自己就会打结。","ja":"イヤホン、かばんに入れると勝手に絡まる。","emotion":"annoyed","gesture":"talk"},
+    {"text":"想试试用玻璃做的拨片。","ja":"ガラスのピック、使ってみたい。","emotion":"curious","gesture":"nod"},
+    {"text":"琴盒装了琴，就没地方装零食了。","ja":"ケースにギター入れたら、おやつ入らない。","emotion":"annoyed","gesture":"idle"}
+  ]
+}

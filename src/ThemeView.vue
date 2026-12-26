@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed,ref,shallowRef,onBeforeUnmount,watch,nextTick} from 'vue'
 import {BookmarkPlus,Check,ChevronDown,ChevronLeft,ChevronRight,Info,Link2Off,LockKeyhole,
-  MessageCircleMore,Monitor,Palette as PaletteIcon,Pipette,RotateCcw,ScanLine,Shirt,Sparkles,Trash2,X,BellRing} from '@lucide/vue'
+  Monitor,Palette as PaletteIcon,Pipette,RotateCcw,Shirt,Trash2,X,BellRing} from '@lucide/vue'
+import {petTools} from './petTools'
 import {activeModel,clone,cycle,equipped,guard,listen,modelOf,navigate,pendingKey,ready,role,save,showPicker,signal,state,t,toast} from './store'
 import {shownItem} from './preview'
 import {fields,label,presets,resolvePalette,same,sampleLine,type ColorField,type Palette,type ThemeValue,type ThemeScope} from './theme'
@@ -39,7 +40,7 @@ const options=computed(()=>[...presets,'auto' as const].map(id=>({
   id,name:label(id,cfg.value),colors:resolvePalette(id,cfg.value.auto)
 })))
 const swatches=(colors:Palette)=>[colors.primary,colors.secondary,colors.highlight,colors.bubble,colors.surface]
-const tools=[{key:'share',icon:ScanLine},{key:'play',icon:Sparkles},{key:'open',icon:MessageCircleMore},{key:'wardrobe',icon:Shirt}]
+const tools=computed(()=>petTools(state.value.desktop.portrait))
 const duplicate=computed(()=>cfg.value.saved.some(p=>p.name.toLowerCase()===name.value.trim().toLowerCase()))
 
 let frame=0
@@ -160,7 +161,7 @@ function gaze(event:PointerEvent){
       </header>
       <div v-if="available" class="mock">
         <div class="mock-line themed-speech tail" :class="{pair}">
-          <span v-if="pair" class="jp" lang="ja">{{line.ja}}</span><span class="cn">{{line.text}}</span>
+          <span v-if="pair" class="jp" lang="ja">{{line.ja}}</span><span class="cn">{{state.desktop.japaneseOnly && line.ja?line.ja:line.text}}</span>
         </div>
         <ModelStage ref="preview" :item="shownItem" :model="activeModel" :paused="state.paused" class="model" />
         <div class="themed-tools" aria-hidden="true" v-if="state.desktop.toolbar&&!state.desktop.pass">

@@ -13,7 +13,8 @@ import (
 
 var origin string // pinned by the build to the unpacked extension's ID
 
-const maxBytes = 192 * 1024
+// A popup question can now include one downscaled JPEG as well as the excerpt.
+const maxBytes = 1024 * 1024
 
 func receive(r io.Reader) ([]byte, error) {
 	var size uint32
@@ -36,7 +37,7 @@ func send(w io.Writer, msg []byte) error {
 	return err
 }
 
-func relay() []byte {
+func relay(timeout *time.Timer) []byte {
 	location, err := os.Executable()
 	if err != nil {
 		return nil
@@ -62,6 +63,25 @@ func relay() []byte {
 	if send(socket, append(session[32:], data...)) != nil {
 		return nil
 	}
+	var command struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(data, &command) == nil && command.Type == "listen" {
+		// A read-only wake-up port lives exactly as long as both peers.
+		// Chrome closes stdin when the extension unloads.
+		timeout.Stop()
+		go func() {
+			var end [1]byte
+			os.Stdin.Read(end[:])
+			socket.Close()
+		}()
+		for {
+			reply, err := receive(socket)
+			if err != nil || !json.Valid(reply) || send(os.Stdout, reply) != nil {
+				return []byte{}
+			}
+		}
+	}
 	reply, err := receive(socket)
 	if err != nil || !json.Valid(reply) {
 		return nil
@@ -73,8 +93,11 @@ func main() {
 	if origin == "" || len(os.Args) < 2 || os.Args[1] != origin {
 		return
 	}
-	time.AfterFunc(12*time.Second, func() { os.Exit(1) })
-	reply := relay()
+	timeout := time.AfterFunc(12*time.Second, func() { os.Exit(1) })
+	reply := relay(timeout)
+	if reply != nil && len(reply) == 0 {
+		return
+	}
 	if reply == nil {
 		reply = []byte(`{"ok":false,"code":"unlinked"}`)
 	}

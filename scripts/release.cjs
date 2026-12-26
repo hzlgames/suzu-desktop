@@ -15,8 +15,10 @@ const ResEdit = require('resedit')
 const yauzl = require('yauzl')
 const notices = require('./notices.cjs')
 const pkg = require('../package.json')
+const signing = require('./sign-mac.cjs')
 const {known} = require('../electron/assets.cjs')
 const browser = require('../resources/bridge.json')
+const {lines,filename}=require('../electron/voice.cjs')
 
 const root = path.resolve(__dirname, '..')
 const work = path.join(root, '.work')
@@ -28,6 +30,7 @@ const line = (sum, file) => sum + '  ' + file + '\n'
 const guideFiles = {
   '操作指南.md': '操作指南.md',
   '陪伴浏览指南.md': '陪伴浏览指南.md',
+  '语音指南.md': '语音指南.md',
   'models/README.md': 'models/README.md',
   'runtime/README.md': '运行库.md',
 }
@@ -148,7 +151,26 @@ function traverseVite(get) {
   assert(pending.size > 4, 'No renderer chunks found')
   return pending
 }
-function projectSnapshot(stage, bundle) {
+// Only the curated WAVs, never a server, reference files, logs or credentials.
+function voicePack(base,stage){
+  const files=[]
+  for(const ja of lines.keys()){
+    const rel='voices/rana/'+filename(ja)
+    const data=read(base,rel)
+    assert(data.length>8000 && data.length<1024*1024 && data.toString('ascii',0,4)==='RIFF' &&
+      data.toString('ascii',8,12)==='WAVE' && data.readUInt32LE(24)===32000 &&
+      data.readUInt16LE(22)===1 && data.readUInt16LE(34)===16 && data.readUInt32LE(4)+8===data.length,rel)
+    if(stage)write(stage,rel,data)
+    files.push([rel,hash(data)])
+  }
+  if(!stage){
+    assert.deepEqual(fs.readdirSync(path.join(base,'voices')),['rana'])
+    assert.deepEqual(fs.readdirSync(path.join(base,'voices','rana')).sort(),[...lines.keys()].map(filename).sort())
+  }
+  console.log('Rana · deadpan:',files.length,'verified speech clips')
+  return hash(JSON.stringify(files))
+}
+function projectSnapshot(stage, bundle, voices) {
   // Build both platforms from the same snapshot even if the editor or Vite
   // updates a source file while the first package is being signed.
   const config = structuredClone(pkg)
@@ -158,13 +180,19 @@ function projectSnapshot(stage, bundle) {
   config.build.mac.notarize = false
   // Copy the curated 23-model snapshot before code signing, never the unrestricted inbox.
   config.build.mac.extraResources.push({from: 'models', to: 'models', filter: ['**/*']})
-  for(const file of ['Go-LICENSE.txt','suzu-reader','suzu-reader.exe',...browser.files.map(f=>'Suzu-Browser/'+f)]){
+  if(voices){
+    voicePack(path.join(root,'resources/private'),stage)
+    config.build.extraResources.push({from:'voices',to:'voices',filter:['rana/*.wav']})
+  }
+  for(const file of ['Go-LICENSE.txt','suzu-reader','suzu-reader.exe','suzu-focus.node','suzu-focus.exe','suzu-credentials',...browser.files.map(f=>'Suzu-Browser/'+f)]){
     const rel='integrations/'+file
     write(stage,rel,read(root,rel))
-    if(file.startsWith('suzu-reader'))fs.chmodSync(path.join(stage,rel),0o755)
+    if(file.startsWith('suzu-'))fs.chmodSync(path.join(stage,rel),0o755)
   }
   modelFiles(root, [stage])
-  assert.equal(config.build.mac.identity, '-')
+  assert.equal(config.build.mac.identity, null)
+  assert.equal(config.build.afterPack, './scripts/sign-mac.cjs')
+  write(stage, 'scripts/sign-mac.cjs', read(root, 'scripts/sign-mac.cjs'))
   assert.equal(config.build.win.signAndEditExecutable, false)
   delete config.scripts
   delete config.devDependencies
@@ -206,7 +234,15 @@ function build(stage, out) {
     ['--mac', '--arm64', 'mac-arm64/Suzu.app', mac + '/Suzu.app'],
     ['--win', '--x64', 'win-unpacked', win],
   ]) {
-    run(process.execPath, [builder, platform, 'dir', arch, '--publish', 'never'], stage)
+    const args=[builder, platform, 'dir', arch, '--publish', 'never']
+    if(process.env.SUZU_ELECTRON_DIST){
+      const folder=path.resolve(process.env.SUZU_ELECTRON_DIST)
+      const name='electron-v'+pkg.devDependencies.electron+'-'+(target===mac?'darwin-arm64':'win32-x64')+'.zip'
+      const checksums=JSON.parse(read(root,'node_modules/electron/checksums.json'))
+      assert.equal(hash(read(folder,name)),checksums[name],name)
+      args.push('--config.electronDist='+folder)
+    }
+    run(process.execPath,args,stage)
     fs.mkdirSync(path.dirname(path.join(out, target)), {recursive: true})
     fs.renameSync(path.join(stage, 'build', source), path.join(out, target))
   }
@@ -286,7 +322,7 @@ function inspectWindows(folder, archive) {
 }
 
 function inspectMac(folder, archive) {
-  run('/usr/bin/codesign', ['--verify', '--deep', '--strict', 'Suzu.app'], folder)
+  signing.verify(path.join(folder, 'Suzu.app'))
   const exe = 'Suzu.app/Contents/MacOS/Suzu'
   assert.equal(run('/usr/bin/lipo', ['-archs', exe], folder, true), 'arm64')
   const plist = JSON.parse(run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', 'Suzu.app/Contents/Info.plist'], folder, true))
@@ -335,8 +371,11 @@ function checkClosure(files) {
   }
 }
 
-function inspectArchive(folder, target) {
+function inspectArchive(folder, target, voices) {
   const res = path.join(folder, target === mac ? 'Suzu.app/Contents/Resources' : 'resources')
+  const hasPack=fs.existsSync(path.join(res,'voices'))
+  if(voices)assert(hasPack,'Missing voice pack')
+  const speech=hasPack?voicePack(res):''
   const file = path.join(res, 'app.asar')
   const files = new Map()
   for (const name of asar.listPackage(file)) {
@@ -356,21 +395,29 @@ function inspectArchive(folder, target) {
   const integration=path.join(res,'integrations')
   const extension=path.join(integration,'Suzu-Browser')
   const helper=target===mac?'suzu-reader':'suzu-reader.exe'
-  assert.deepEqual(new Set(fs.readdirSync(integration)),new Set([helper,'Go-LICENSE.txt','Suzu-Browser']))
+  const focus=target===mac?'suzu-focus.node':'suzu-focus.exe'
+  const credentials=target===mac?['suzu-credentials']:[]
+  assert.deepEqual(new Set(fs.readdirSync(integration)),new Set([helper,focus,...credentials,'Go-LICENSE.txt','Suzu-Browser']))
   assert.deepEqual(new Set(fs.readdirSync(extension)),new Set(browser.files))
   for(const name of browser.files)assert.equal(hash(read(extension,name)),hash(read(root,'integrations/Suzu-Browser/'+name)),name)
   const manifest=JSON.parse(read(extension,'manifest.json'))
   assert.equal(manifest.version,meta.version)
   assert.equal(manifest.manifest_version,3)
-  assert(!manifest.host_permissions && !manifest.content_scripts)
+  assert.deepEqual(manifest.host_permissions,['https://*/*','http://*/*'])
+  assert(!manifest.content_scripts && !manifest.externally_connectable && manifest.incognito==='not_allowed')
   const native=read(integration,helper)
   assert(native.includes(Buffer.from('chrome-extension://'+browser.id+'/')))
   if(target===mac){
     assert.equal(run('/usr/bin/lipo',['-archs',helper],integration,true),'arm64')
     run('/usr/bin/codesign',['--verify','--strict',helper],integration)
+    assert.equal(run('/usr/bin/lipo',['-archs',focus],integration,true),'arm64')
+    run('/usr/bin/codesign',['--verify','--strict',focus],integration)
+    assert.equal(run('/usr/bin/lipo',['-archs',credentials[0]],integration,true),'arm64')
+    run('/usr/bin/codesign',['--verify','--strict',credentials[0]],integration)
   }else{
     assert.equal(native.readUInt16LE(native.readUInt32LE(60)+4),0x8664)
     assert.equal(hash(native),hash(read(root,'integrations/'+helper)))
+    assert.equal(hash(read(integration,focus)),hash(read(root,'integrations/'+focus)))
   }
   assert.equal(license.sha256, hash(files.get('resources/licenses/' + notices.file)))
   assert.equal(license.sha256, hash(read(folder, notices.file)))
@@ -384,7 +431,7 @@ function inspectArchive(folder, target) {
   const macIcon = hash(files.get('resources/icon.icns'))
   asar.uncache(file)
   console.log(target + ' ASAR: ' + files.size + ' files, ' + license.entries.length + ' notices, both local runtimes')
-  return {meta, header, fingerprint, icon, macIcon}
+  return {meta, header, fingerprint, icon, macIcon, speech}
 }
 
 function zipFolder(out, target) {
@@ -463,25 +510,25 @@ async function inspectZip(out, target, scratch) {
   if (target === mac) {
     const extracted = path.join(scratch, 'restored')
     run('/usr/bin/ditto', ['-x', '-k', archive, extracted], scratch)
-    run('/usr/bin/codesign', ['--verify', '--deep', '--strict', path.join(extracted, mac, 'Suzu.app')], scratch)
+    signing.verify(path.join(extracted, mac, 'Suzu.app'))
   }
   const sum = await digestStream(fs.createReadStream(archive))
   console.log(target + '.zip: ' + count + ' files verified, SHA-256 ' + sum)
   return line(sum, target + '.zip')
 }
 
-async function inspect(out, scratch, create) {
+async function inspect(out, scratch, create, voices) {
   let baseline
   let checksums = ''
   for (const target of targets) {
     const folder = path.join(out, target)
-    const archive = inspectArchive(folder, target)
+    const archive = inspectArchive(folder, target, voices)
     if (target === mac) {
       inspectMac(folder, archive)
-      baseline = archive.fingerprint
+      baseline = archive.fingerprint + archive.speech
     } else {
       inspectWindows(folder, archive)
-      assert.equal(archive.fingerprint, baseline, 'Platform packages disagree on application content')
+      assert.equal(archive.fingerprint + archive.speech, baseline, 'Platform packages disagree on application content')
     }
     if (create) zipFolder(out, target)
     const sum = await inspectZip(out, target, scratch)
@@ -522,11 +569,11 @@ function install(out, dest) {
 
 async function main() {
   const {values: flags} = parseArgs({options: {
-    'skip-build': {type: 'boolean'}, 'verify-only': {type: 'boolean'},
+    'skip-build': {type: 'boolean'}, 'verify-only': {type: 'boolean'}, voices:{type:'boolean'},
     output: {type: 'string', default: 'release'}, help: {type: 'boolean'},
   }})
   if (flags.help) {
-    console.log('npm run dist -- [--skip-build | --verify-only] [--output .work/<name>]')
+    console.log('npm run dist -- [--skip-build | --verify-only] [--voices] [--output .work/<name>]')
     return
   }
   assert.equal(process.platform, 'darwin', 'Build and verify these two local bundles on macOS')
@@ -539,7 +586,7 @@ async function main() {
   const scratch = fs.mkdtempSync(path.join(work, 'package-'))
   try {
     if (flags['verify-only']) {
-      await inspect(destination, scratch, false)
+      await inspect(destination, scratch, false, flags.voices)
     } else {
       if (!flags['skip-build']) {
         run('npm', ['run', 'build:native'], root)
@@ -548,7 +595,7 @@ async function main() {
       const source = path.join(scratch, 'app')
       const out = path.join(scratch, 'deliverables')
       const licenses = notices.collect()
-      projectSnapshot(source, licenses)
+      projectSnapshot(source, licenses, flags.voices)
       build(source, out)
       const folders = targets.map(target => path.join(out, target))
       modelFiles(source, [path.join(out, win)])
@@ -561,7 +608,7 @@ async function main() {
         }
       }
       for (const dest of folders) write(dest, notices.file, licenses[notices.file])
-      await inspect(out, scratch, true)
+      await inspect(out, scratch, true, flags.voices)
       install(out, destination)
     }
     console.log('Verified local bundles:', destination)

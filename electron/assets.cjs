@@ -91,7 +91,7 @@ const mime={'.js':'text/javascript; charset=utf-8','.html':'text/html; charset=u
   '.png':'image/png','.svg':'image/svg+xml','.json':'application/json','.woff2':'font/woff2','.wasm':'application/wasm'}
 const policy=[
  "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'",
- "font-src 'self' data:", "img-src 'self' data: blob:", "connect-src 'self' blob:", "worker-src 'self' blob:",
+ "font-src 'self' data:", "img-src 'self' data: blob:", "media-src blob:", "connect-src 'self' blob:", "worker-src 'self' blob:",
  "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'", "object-src 'none'"
 ].join('; ')
 function protocolHandler(dist,library,cores) {

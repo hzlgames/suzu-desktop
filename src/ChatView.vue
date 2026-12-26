@@ -25,6 +25,30 @@ const sending=ref(false)
 let browserSending=false
 const prompt=ref('')
 const writing=ref('')
+const waited=ref(0)
+const progress=ref('')
+const phases={
+  credentials:'正在读取系统凭据',
+  connecting:'等待接口响应',
+  generating:'模型正在生成回复',
+  recovering:'上次返回了空内容，正在重试'
+}
+const waitText=computed(()=>{
+  if(waited.value===0)return h.thinking
+  const phase=progress.value as keyof typeof phases
+  const note=phase==='credentials' && waited.value>=3?'，请留意钥匙串授权窗口':''
+  return (phases[phase]||'等待模型回复')+note+' · '+waited.value+' 秒'
+})
+const sendError=ref('')
+watch(sending,(active,_,cleanup)=>{
+  if(!active)return
+  waited.value=0
+  progress.value=''
+  sendError.value=''
+  const start=Date.now()
+  const timer=window.setInterval(()=>{waited.value=Math.floor((Date.now()-start)/1000)},1000)
+  cleanup(()=>window.clearInterval(timer))
+},{flush:'sync'})
 const keepBottom=ref(true)
 const earlier=ref(false)
 const shot=ref<Shot|null>(null)
@@ -96,6 +120,7 @@ function attachText(){
 }
 watch(()=>role.value.id,()=>{
   messages.value=[]
+  sendError.value=''
   clearPrivate()
   draft.value=prompt.value=writing.value=''
   sending.value=false
@@ -125,7 +150,7 @@ const stop=listen((event,value)=>{
     browserSending=true
     sending.value=true
     hasExcerpt.value=true
-    ghost.value=false
+    ghost.value=(value as {image?:boolean}).image===true
     prompt.value=(value as {text:string}).text
     writing.value=''
     stick(true)
@@ -143,9 +168,12 @@ const stop=listen((event,value)=>{
     stick()
   }
   if(event==='hidden'){clearPrivate()}
-  if(event==='share' && page.value==='home' && !sending.value && !document.querySelector('.shade'))capture()
   if(event==='react')sleeping.value=(value as {key:string}).key==='sleep'
   if(event==='reply')sleeping.value=false
+  if(event==='chatProgress'){
+    const {phase,owner}=value as {phase:string;owner:string}
+    if(owner===role.value.id && sending.value)progress.value=phase
+  }
   if(event==='writing'){
     const {text,owner}=value as {text:string;owner:string}
     if(owner===role.value.id && sending.value){writing.value=text;stick()}
@@ -170,7 +198,8 @@ async function send(topic?:string){
     clearPrivate()
   }catch(err){
     if(owner===role.value.id){
-      fail(err)
+      if(err instanceof Error && (err as Error & {code?:string}).code!=='CANCEL')sendError.value=err.message
+      else fail(err)
       if(!draft.value)draft.value=text
     }
   }finally{
@@ -269,13 +298,13 @@ onBeforeUnmount(()=>{stop();resizeChat.disconnect();window.removeEventListener('
         <div class="timeline"><span>{{!messages.length?copy.start:day(messages[0].time)===day(Date.now())?h.today:day(messages[0].time)}}</span></div>
         <div class="turn" v-if="!messages.length">
           <div class="portrait" :class="faceClass"><img v-if="portrait" :src="portrait"><UserRound v-else/></div>
-          <div class="bubble"><span lang="ja" class="ja" v-if="state.desktop.bilingual && greeting.ja">{{greeting.ja}}</span>{{greeting.text}}</div>
+          <div class="bubble"><span lang="ja" class="ja" v-if="state.desktop.bilingual && greeting.ja">{{greeting.ja}}</span>{{state.desktop.japaneseOnly && greeting.ja?greeting.ja:greeting.text}}</div>
         </div>
       </template>
       <div v-for="item in messages" :key="item.id" class="turn" :class="{me:item.author==='user'}">
         <div class="portrait" v-if="item.author==='assistant'" :class="faceClass"><img v-if="portrait" :src="portrait"><UserRound v-else/></div>
         <div class="message">
-          <div class="bubble" :data-id="item.id"><span lang="ja" class="ja" v-if="state.desktop.bilingual && item.ja && item.ja!==item.text">{{item.ja}}</span><span v-if="item.excerpt" class="attach-tag"><ClipboardList :size="13"/>{{controls.excerpt}}</span><span v-if="item.image" class="attach-tag" :title="h.noSave"><ScanLine :size="13"/>{{h.shareCurrent}}</span>{{item.text}}</div>
+          <div class="bubble" :data-id="item.id"><span lang="ja" class="ja" v-if="state.desktop.bilingual && item.ja && item.ja!==item.text">{{item.ja}}</span><span v-if="item.excerpt" class="attach-tag"><ClipboardList :size="13"/>{{controls.excerpt}}</span><span v-if="item.image" class="attach-tag" :title="h.noSave"><ScanLine :size="13"/>{{h.shareCurrent}}</span>{{item.author==='assistant' && state.desktop.japaneseOnly && item.ja?item.ja:item.text}}</div>
           <div class="metadata"><time>{{time(item.time)}}</time><span class="actions">
             <button class="icon sm" :title="copy.copyNote" :aria-label="copy.copyNote" @click="copyText(item.text)"><Copy/></button>
             <button class="icon sm" :title="h.memorize" :aria-label="h.memorize" @click="pendingNote=item.text.slice(0,600);noteOpen=true"><BookmarkPlus/></button>
@@ -286,7 +315,7 @@ onBeforeUnmount(()=>{stop();resizeChat.disconnect();window.removeEventListener('
         <div class="turn me"><div class="bubble"><span v-if="hasExcerpt" class="attach-tag"><ClipboardList :size="13"/>{{controls.excerpt}}</span><span v-if="ghost" class="attach-tag"><ScanLine :size="13"/>{{h.shareCurrent}}</span>{{prompt}}</div></div>
         <div class="turn">
           <div class="portrait" :class="faceClass"><img v-if="portrait" :src="portrait"><UserRound v-else/></div>
-          <div class="bubble partial">{{writing||h.thinking}}<i></i></div>
+          <div class="bubble partial" :data-stage="progress">{{writing || waitText}}<i></i></div>
         </div>
       </template>
     </div>
@@ -295,6 +324,9 @@ onBeforeUnmount(()=>{stop();resizeChat.disconnect();window.removeEventListener('
   <div class="composer">
     <div class="quick row" v-if="shortcutTopics.length&&!shot&&!excerpt">
       <button v-for="topic in shortcutTopics" :key="topic" @click="send(topic)">{{topic}}</button>
+    </div>
+    <div v-if="sendError" role="alert" class="row spread send-error">
+      <span>{{sendError}}</span><button class="icon sm" aria-label="关闭提示" @click="sendError=''"><X/></button>
     </div>
     <div class="input-frame">
       <div class="row shot-card" v-if="shot">
@@ -332,7 +364,7 @@ onBeforeUnmount(()=>{stop();resizeChat.disconnect();window.removeEventListener('
       <p class="hint"><Monitor/>{{h.shareTip}} {{copy.pickOnce}}</p>
       <div v-if="loading" class="empty"><i class="spinner"></i></div>
       <div v-else-if="picking" class="scroller sources">
-        <div v-if="!options.length" class="empty">{{state.platform==='darwin'?h.permission:h.noWindows}}</div>
+        <div v-if="!options.length" class="empty">{{h.noWindows}}</div>
         <button v-for="item in options" :key="item.id" @click="choose(item)"><img :src="item.image"><span class="ellipsis">{{item.name}}</span></button>
       </div>
       <WindowPreview v-else-if="shot" :shot="shot" @replace="shot=$event" @accept="preview=false;input?.focus()" @refresh="capture"/>
@@ -398,6 +430,7 @@ onBeforeUnmount(()=>{stop();resizeChat.disconnect();window.removeEventListener('
 @keyframes blink{50%{opacity:.1}}
 .earlier{display:flex;margin:auto}
 .latest{border-radius:22px;position:absolute;bottom:8px;left:50%;margin-left:-44px;box-shadow:var(--shadow)}
+.send-error{font-size:13px;color:var(--ink);background:var(--light);padding:7px 12px;border-radius:12px;margin-bottom:8px}
 .composer{padding:8px var(--pad) 17px}
 .quick{gap:7px;margin:0 0 14px;flex-wrap:wrap}
 .quick button{font-size:12px;height:30px;background:var(--card);border:1px solid var(--border);border-radius:20px;color:var(--ink-soft);font-weight:520;padding:0 13px}

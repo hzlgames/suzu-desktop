@@ -170,32 +170,81 @@
     }
     return info
   }
-  function sensitive(){
-    if(document.designMode==='on')return true
-    const active=document.activeElement
-    if(active?.matches('input,select,textarea,[contenteditable],[role="textbox"]') || active?.isContentEditable)return true
-    for(const el of document.querySelectorAll('input[type="password"],[autocomplete*="cc-"],[autocomplete*="password"],[autocomplete="one-time-code"]')){
-      if(el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return true
+  const protectedField=el=>el.matches('input[type="password"],[autocomplete*="cc-"],[autocomplete*="password"],[autocomplete="one-time-code"]') ||
+    /(?:^|\W)(?:otp|passcode|cvv|cvc|card[-_ ]?number|one[-_ ]?time[-_ ]?code|api[-_ ]?key|password)(?:\W|$)|验证码|登录密码|银行卡号|安全码/i
+      .test([el.id,el.getAttribute('name'),el.getAttribute('placeholder'),el.getAttribute('aria-label')].join(' '))
+  function sensitive(relaxed=false){
+    if(document.querySelector('meta[name="suzu"][content="private"],[data-suzu-private]'))return true
+    if(!relaxed && (document.designMode==='on' || document.querySelector('[data-private-repository],meta[name="octolytics-dimension-repository_public"][content="false"]')))return true
+    let active=document.activeElement
+    while(active?.shadowRoot?.activeElement)active=active.shadowRoot.activeElement
+    if(active?.matches('input,select,textarea,[contenteditable],[role="textbox"]') || active?.isContentEditable){
+      if(!relaxed || protectedField(active))return true
+    }
+    for(const el of document.querySelectorAll('input,textarea,[role="textbox"],[autocomplete]')){
+      if(protectedField(el) && el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) &&
+        (!relaxed || overlaps(el.getBoundingClientRect())))return true
     }
     return false
   }
-  function read(mode,withComments=false){
-    const auto=mode==='ambient'
-    const code=SuzuPolicy.check(location.href,auto)
+  function committedQuery(el){
+    // Results pages often echo the submitted query in a still-visible search
+    // field. Only allow what is already in the public page title and URL.
+    if(!el.matches('input[type=search],input[type=text],input:not([type]),textarea'))return false
+    const text=el.value.trim()
+    if(!text || text.length>120 || !clean(document.title,200).includes(text) || SuzuPolicy.secret(text))return false
+    if(el.matches('[autocomplete*="password"],[autocomplete="one-time-code"],[autocomplete*="cc-"]'))return false
+    const params=new URLSearchParams(location.search)
+    return ['q','wd','kw','query','keyword','search','search_query','word'].some(name=>
+      (el.name===name || el.matches('[type=search],[role=searchbox], [role=combobox]') || el.closest('[role=search]')) &&
+      params.get(name)===text)
+  }
+  function visualBlock(video,withComments,relaxed){
+    // An empty search bar without a placeholder, or a player checkbox, is
+    // not typed content. An explicit privacy marker always takes priority.
+    for(const el of document.querySelectorAll('input,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="searchbox"],[data-private],[data-sensitive]')){
+      if(!el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) || !overlaps(el.getBoundingClientRect()))continue
+      if(el.matches('[data-private],[data-sensitive]'))return 'private'
+      if(relaxed){
+        if(protectedField(el))return 'private'
+        if((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && SuzuPolicy.secret(el.value,true))return 'private'
+        continue
+      }
+      if(el instanceof HTMLInputElement){
+        if(['hidden','button','submit','reset','range','checkbox','radio','image','color'].includes(el.type))continue
+        if(el.type==='password' || el.validity.badInput || el.value && !committedQuery(el))return 'form'
+      }else if(el instanceof HTMLTextAreaElement){
+        if(el.value && !committedQuery(el))return 'form'
+      }else if(el.textContent.trim() || el.querySelector('img,video,canvas,iframe'))return 'form'
+    }
+    if(video && !withComments)for(const item of document.querySelectorAll('bili-comments,.reply-item,.comment-list')){
+      if(shown(item))return 'comments'
+    }
+    return ''
+  }
+  function read(mode,withComments=false,visual=false,relaxed=false){
+    const auto=mode==='ambient',checking=mode==='picture'
+    const code=SuzuPolicy.check(location.href,auto||checking,relaxed)
     if(code)return {code}
-    if(!document.body || (auto && (document.hidden || !document.hasFocus())))return {code:'unavailable'}
-    if(sensitive())return {code:'sensitive'}
+    if(!document.body || ((auto||checking) && document.hidden) || (auto && !document.hasFocus()))return {code:'unavailable'}
+    if(sensitive(relaxed))return {code:'sensitive'}
     const selected=mode==='smart'||mode==='selection'?selection():''
     if(selected===null)return {code:'sensitive'}
     if(mode==='selection'&&!selected)return {code:'reselect'}
     const video=/(^|\.)bilibili\.com$/i.test(location.hostname) && /^\/(?:video|bangumi\/play|medialist\/play|list|festival|cheese\/play)\//.test(location.pathname)
+    const requested=(auto||checking) && visual
+    let blocked=requested?visualBlock(video,withComments,relaxed):''
+    const canSee=requested && !blocked
     let result
     if(selected)result={kind:'selection',body:selected}
-    else if(video && mode!=='viewport')result=bilibili(auto,withComments===true)
+    else if(video && mode!=='viewport')result=bilibili(auto||checking,withComments===true)
     else{
       const body=mode==='article'?article():''
       result={kind:body?'article':'viewport',title:clean(document.title,200),body:body||viewport(auto?1000:5400)}
-      if(!result.body)return {code:'empty'}
+      if(!result.body){
+        if(!canSee)return {code:'empty'}
+        result.kind='visual'
+      }
     }
     const clip={kind:result.kind,site:location.hostname,partial:false}
     let budget=auto?1650:18000
@@ -204,14 +253,22 @@
       if(!text)continue
       // A contact address in a creator's description should not leak, and
       // should not make unrelated video metadata unusable.
-      if(['introField','comments','subtitle'].includes(key) && SuzuPolicy.secret(text)){clip.partial=true;continue}
+      if(['introField','comments','subtitle'].includes(key) && SuzuPolicy.secret(text,relaxed)){clip.partial=true;blocked='private';continue}
       if(text.length>budget)clip.partial=true
       if(budget>0)clip[key]=text.slice(0,budget)
       budget-=text.length
     }
-    if(!clip.body&&!clip.title)return {code:'empty'}
-    if(SuzuPolicy.secret(fields.map(k=>clip[k]).join('\n')))return {code:'sensitive'}
+    if(!clip.body&&!clip.title && (!canSee || blocked))return {code:'empty'}
+    if(SuzuPolicy.secret(fields.map(k=>clip[k]).join('\n'),relaxed))return {code:'sensitive'}
+    if(requested && blocked)clip.visualBlock=blocked
+    // Truncation to the text budget alone does not invalidate a visual frame.
+    if(canSee && !blocked){
+      clip.visual=true
+      clip.playing=[...document.querySelectorAll('video')].some(v=>!v.paused && !v.ended && v.readyState>=2 &&
+        v.clientWidth>=300 && v.clientHeight>=170 && shown(v,true,restricted))
+    }
     return clip
   }
+  globalThis.SuzuSafe=(relaxed=false)=>!document.hidden && document.hasFocus() && !sensitive(relaxed) && !SuzuPolicy.check(location.href,true,relaxed)
   globalThis.SuzuRead=read
 })()
