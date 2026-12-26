@@ -1,0 +1,28 @@
+/* The desktop and the theme editor render the same bubble and toolbar. */
+.themed-speech{
+  --bubble-top:color-mix(in srgb,var(--pet-paper) var(--pet-opacity),transparent);
+  --bubble-bottom:color-mix(in srgb,var(--pet-end) var(--pet-opacity),transparent);
+  color:var(--pet-ink);
+  background:linear-gradient(168deg,var(--bubble-top),var(--bubble-bottom));
+  border:1px solid color-mix(in srgb,var(--pet-edge) 66%,transparent);
+  border-radius:18px;box-shadow:0 3px 12px #162c5324,0 1px 3px #19335713;
+  overflow-wrap:anywhere
+}
+.themed-speech.tail:after{
+  content:"";position:absolute;width:17px;height:11px;background:var(--bubble-bottom);
+  bottom:-10px;left:calc(50% - 8px);clip-path:polygon(0 0,100% 0,50% 100%)
+}
+.themed-speech .jp{font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;font-weight:500;letter-spacing:.01em}
+.themed-speech.pair .cn,.themed-speech small{color:var(--pet-soft)}
+.themed-tools{display:flex;flex-direction:column;gap:6px}
+.themed-tools :is(button,.tool){
+  display:grid;place-items:center;width:33px;height:33px;border-radius:11px;
+  border:1px solid color-mix(in srgb,var(--pet-edge) 68%,transparent);
+  background:linear-gradient(152deg,var(--pet-tool),var(--pet-paper));
+  box-shadow:0 2px 6px #12274e25,0 1px 1px #27436b2b;color:var(--pet-icon)
+}
+.themed-tools svg{width:17px;height:17px;stroke-width:1.9}
+.themed-tools [data-tool="play"] svg{fill:color-mix(in srgb,var(--highlight) 48%,transparent)}
+.themed-tools :is(button,.tool)[data-tool="open"],.themed-tools button:hover{
+  background:var(--pet-accent);color:var(--pet-on);border-color:color-mix(in srgb,var(--pet-on) 28%,transparent)
+}

@@ -9,6 +9,8 @@ const {coreStore,readCore,protocolHandler}=require('./assets.cjs')
 const {createChat}=require('./chat.cjs')
 const {createReader}=require('./reader.cjs')
 const browse=require('../resources/reader.json')
+const themes=require('./themes.cjs')
+const themeCopy=require('../resources/theme.json')
 const {randomUUID}=require('node:crypto')
 const {say}=require('./dialogue.cjs')
 const {place,anchor,dimensions,atRest,petArea,controlInset}=require('./layout.cjs')
@@ -39,6 +41,8 @@ let store,cores,library,models=[],chat,tray,pet,panel,observer,quitting=false,vi
 let issues=[],scanning=false,queue=Promise.resolve(),cursorTimer,refreshWatcher,prevPoint
 let inset=0,greeting,panelReady=false,pendingShare=false,settleTimer
 let reader,pendingDraft
+const modelColors=new Map()
+let themePreview=null
 let drag=null,ignored=false,hover=false,wantPanel=false,lastPage='home'
 const alive=w=>w && !w.isDestroyed()
 const send=(w,name,value)=>{if(alive(w) && !w.webContents.isDestroyed()) w.webContents.send('suzu:event',name,value)}
@@ -47,6 +51,28 @@ function notify(name,value){
   if(!['writing','reader','browserQuestion','browserAnswer','readerWarning'].includes(name))send(pet,name,value)
 }
 function activeLook(){return store.role.looks.find(o=>o.id===store.role.active)}
+function visualState(isPet=false,committed=false){
+  const id=activeLook()?.modelId
+  const matches=themePreview && themePreview.owner===store.role.id && themePreview.modelId===id
+  return themes.display(store.state,modelColors.get(id),matches && !committed?themePreview.value:null,isPet)
+}
+function repaint(){
+  const theme=visualState()
+  send(panel,'theme',theme)
+  send(pet,'theme',{vars:theme.vars})
+}
+function clearPreview(){
+  if(themePreview){
+    themePreview=null
+    repaint()
+  }
+  send(pet,'themeTry',false)
+}
+function popupColors(){
+  const {vars}=visualState(true,true)
+  const keys=['paper','card','ink','muted','line','mint','light','accent','red','input','border','button','button-hover','on-button','focus','switch','switch-dot','faint']
+  return Object.fromEntries(keys.map(key=>[key,vars['--'+key]]))
+}
 function asInfo(model) {
   const {id,name,version,entry,warnings,generated,expressions,textures,motions}=model
   return {id,name,version,entry,warnings,generated,expressions:expressions.length,textures,motions:motions.length,
@@ -56,12 +82,12 @@ function snapshot(isPet=false){
   const {desktop,ai,characters,current}=store.state
   const role=store.role
   const shown=activeLook()
-  const list=isPet?[{...role,prompt:'',notes:[],looks:[shown]}]:characters
+  const list=isPet?[{...role,prompt:'',notes:[],looks:[shown],modelThemes:undefined,theme:undefined}]:characters
   const entries=isPet?models.filter(m=>m.id===shown?.modelId):models
   return {
     current,greeting,characters:list,desktop,ai:isPet?null:ai,platform:process.platform,version:app.getVersion(),visible,paused,
     // The first paint can precede the first cursor event, especially on a cold start.
-    toolbarInset:isPet?inset:0,
+    toolbarInset:isPet?inset:0,theme:visualState(isPet),
     hasKey:isPet?false:store.hasKey(ai.base),models:entries.map(asInfo),cores:cores.info(),
     scanning,issues:isPet?[]:issues,examples:isPet?[]:(personas[role.id]?.examples || []),
     inbox:isPet?'':inbox,packaged:app.isPackaged,reader:isPet?null:reader?.snapshot()
@@ -161,7 +187,12 @@ function mutation(action,body) {
   const old=store.state.current
   const appearance=activeLook()?.id
   if(action==='desktop')return applyDesktop(body)
+  if(action==='theme.follow' && body?.follow===false){
+    const {auto}=visualState()
+    body={...body,frozen:auto}
+  }
   store.update(action,body,models)
+  if(['theme.apply','theme.inherit','theme.follow'].includes(action))themePreview=null
   afterMutation(old,appearance)
 }
 function afterMutation(old,appearance){
@@ -169,6 +200,8 @@ function afterMutation(old,appearance){
   if(changed) {endDraft(false);chat.stop();greeting=say(store.role,'greeting')}
   if(alive(pet) && pet.getTitle()!=='Suzu · '+store.role.name)pet.setTitle('Suzu · '+store.role.name)
   if(changed || appearance!==activeLook()?.id){
+    themePreview=null
+    send(pet,'themeTry',false)
     endDrag()
     paused=false
     layout()
@@ -197,6 +230,7 @@ function menuItems(){
       label:o.name.replaceAll('&','&&'),type:'radio',checked:store.role.active===o.id,click:()=>mutation('look.select',{id:o.id})
     }))]},
     {label:n.library,click:()=>open('library')},
+    {label:themeCopy.nav,click:()=>open('theme')},
     {label:browse.nav,click:()=>open('reader')},
     ...(reader?.snapshot().enabled?[{label:reader.snapshot().ambient?browse.pause:browse.resume,
       click:()=>reader.configure({key:'ambient',value:!reader.snapshot().ambient}).catch(()=>open('reader'))}]:[]),
@@ -283,7 +317,7 @@ function open(page='home',share=false) {
   panelReady=false
   panel=new BrowserWindow({
     title:'Suzu · '+ui.nav.openPanel,icon:appIcon,width:Math.min(1150,width-40),height:Math.min(780,height-40),
-    minWidth:866,minHeight:576,show:false,backgroundColor:'#f8f9f7',frame:mac,
+    minWidth:866,minHeight:576,show:false,backgroundColor:visualState(true,true).vars['--paper'],frame:mac,
     ...(mac?{titleBarStyle:'hidden',trafficLightPosition:{x:21,y:22}}:{roundedCorners:true}),
     autoHideMenuBar:true,webPreferences:prefs()
   })
@@ -295,6 +329,7 @@ function open(page='home',share=false) {
     if(!quitting) {
       event.preventDefault()
       wantPanel=false
+      clearPreview()
       endDraft(false)
       pendingShare=false
       panel.hide()
@@ -304,8 +339,9 @@ function open(page='home',share=false) {
       // Keep form drafts while hidden, stop rendering via Page Visibility.
     }
   })
-  panel.on('closed',()=>{panel=null;panelReady=false;endDraft(false)})
-  panel.webContents.on('did-start-loading',()=>{panelReady=false})
+  panel.on('closed',()=>{panel=null;panelReady=false;endDraft(false);if(!quitting)clearPreview()})
+  panel.webContents.on('did-start-loading',()=>{panelReady=false;clearPreview()})
+  panel.webContents.on('render-process-gone',()=>{if(!quitting)clearPreview()})
   panel.loadURL(panelUrl)
 }
 function makePet(){
@@ -368,6 +404,16 @@ function cursor(){
 }
 function petSignal(kind,payload){
   switch(kind) {
+    case 'themeSample':{
+      const id=activeLook()?.modelId
+      if(!id || id==='text' || payload?.modelId!==id || modelColors.has(id))break
+      const sample=themes.validateSample(payload.sample)
+      if(!sample)break
+      if(modelColors.size>=256)modelColors.delete(modelColors.keys().next().value)
+      modelColors.set(id,sample)
+      repaint()
+      break
+    }
     case 'hit': updateHit(payload===true);break
     case 'begin': {
       if(store.state.desktop.locked || store.state.desktop.pass || !visible)return
@@ -478,6 +524,10 @@ function errorText(err) {
   const message=String(err?.message||'')
   const [name,number]=message.split(' ')
   if(name==='BRIDGE')return browse.bridgeFail
+  if(name==='THEME_HEX')return themeCopy.hex
+  if(name==='THEME_LIMIT')return themeCopy.limit
+  if(name==='THEME_DUPLICATE')return themeCopy.duplicate
+  if(name==='THEME_STALE')return themeCopy.stale
   if(Object.hasOwn(help,name)) return help[name]+(name==='HTTP' && /^\d+$/.test(number)?' ('+number+')':'')
   if(!err?.code && /[\u4e00-\u9fff]/.test(message))return message.slice(0,350)
   if(dev)console.error('Suzu',err?.code || err?.name)
@@ -541,6 +591,18 @@ function ipc(){
     if(source==='pet')return petSignal(kind,payload)
     if(source!=='panel')return
     switch(kind) {
+      case 'themePreview':
+        if(!payload){clearPreview();break}
+        if(!wantPanel || !panel.isVisible())break
+        try{
+          themes.target(store.role,payload)
+          themePreview={owner:store.role.id,modelId:payload.modelId,value:themes.choice(payload.value)}
+          repaint()
+        }catch{/* Ignore incomplete color input and stale preview frames. */}
+        break
+      case 'themeTry':
+        if(wantPanel && visible && !paused && store.state.desktop.bubble)send(pet,'themeTry',true)
+        break
       case 'ready':
         panelReady=true;dispatchShare();dispatchDraft()
         if(reader.pending())send(panel,'browserQuestion',reader.pending())
@@ -552,7 +614,12 @@ function ipc(){
       case 'min':panel.minimize();break
       case 'max':panel.isMaximized()?panel.unmaximize():panel.maximize();break
       case 'quit':app.quit();break
-      case 'page': if(Object.hasOwn(ui.nav,payload))lastPage=payload;break
+      case 'page':
+        if(Object.hasOwn(ui.nav,payload)){
+          if(payload!=='theme')clearPreview()
+          lastPage=payload
+        }
+        break
       case 'show':showPet(!!payload);break
       case 'recover':recover();break
       case 'pause':paused=!!payload;publish();break
@@ -584,7 +651,7 @@ async function start(){
   greeting=say(store.role,'greeting')
   chat=createChat({store,safeStorage,desktopCapturer,systemPreferences,notify,
     ownSources:()=>[panel,pet].filter(alive).map(w=>w.getMediaSourceId())})
-  reader=createReader({store,chat,data,root,home:app.getPath('home'),testRoot:test?process.env.SUZU_TEST_ROOT:null,
+  reader=createReader({store,chat,data,root,home:app.getPath('home'),testRoot:test?process.env.SUZU_TEST_ROOT:null,popupColors,
     available:()=>visible && !paused && !quitting && alive(pet) && pet.isVisible(),attach,
     notify:(name,value)=>{notify(name,value);if(name==='reader')refreshMenu()}})
   protocol.handle('suzu',protocolHandler(path.join(project,'dist'),library,cores))
@@ -595,7 +662,8 @@ async function start(){
   makePet()
   await reader.start()
   const background=process.argv.includes('--start-hidden') || (mac && app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin)
-  if(process.argv.includes('--reader'))open('reader')
+  if(process.argv.includes('--theme'))open('theme')
+  else if(process.argv.includes('--reader'))open('reader')
   else if(process.argv.includes('--panel') || (!background && (store.state.desktop.panel || (store.firstRun && isText()) || test)))open()
   else if(mac) app.dock?.hide()
   cursorTimer=setInterval(cursor,1000/40)
@@ -609,7 +677,7 @@ async function start(){
     observer.on('error',()=>observer?.close())
   }catch{}
   app.on('activate',()=>{if(!quitting)open(lastPage)})
-  app.on('second-instance',(_event,args)=>{if(!quitting)open(args.includes('--reader')?'reader':lastPage)})
+  app.on('second-instance',(_event,args)=>{if(!quitting)open(args.includes('--theme')?'theme':args.includes('--reader')?'reader':lastPage)})
 }
 app.on('window-all-closed',()=>{})
 app.on('before-quit',()=>{

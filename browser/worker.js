@@ -196,7 +196,7 @@ async function fromPopup(m){
   switch(m.type){
     case 'state':{
       await serial(()=>sync())
-      return {ok:true,desktop:await status(),sites:await readSites()}
+      return {ok:true,desktop:await native({type:'status',popup:true}),sites:await readSites()}
     }
     case 'read':
       return ['smart','viewport','article'].includes(m.mode)?extract(m.tabId,m.mode):failure('unavailable')

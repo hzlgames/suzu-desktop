@@ -4,6 +4,8 @@ import {BellRing,MessageCircleMore,ScanLine,Shirt,Sparkles} from '@lucide/vue'
 import ModelStage from './ModelStage.vue'
 import type {Stage} from './stage'
 import {activeModel,equipped,line,listen,performMotion,reaction,ready,role,signal,state,t,type Cursor,type Reply,type Reaction,type Speech} from './store'
+import {sampleLine} from './theme'
+import {sampleModel} from './sample'
 import copy from '../resources/float.json'
 import web from '../resources/reader.json'
 
@@ -20,11 +22,19 @@ const fallback=ref<HTMLButtonElement>()
 const broken=ref('')
 const text=computed(()=>!!broken.value || !ready(activeModel.value))
 const message=ref<Speech>()
+const trying=ref(false)
+let tryTimer:number
+const speech=computed(()=>trying.value?sampleLine(role.value.id):message.value)
+function tryTheme(show:boolean){
+  clearTimeout(tryTimer)
+  trying.value=show
+  if(show)tryTimer=window.setTimeout(()=>trying.value=false,5000)
+}
 const replyOpen=ref(false)
 const sleeping=ref(false)
 const inset=ref(state.value.toolbarInset)
 watch(()=>state.value.toolbarInset,next=>{inset.value=next})
-const japanese=computed(()=>cfg.value.bilingual && message.value?.ja?.trim() && message.value.ja!==message.value.text?message.value.ja:'')
+const japanese=computed(()=>cfg.value.bilingual && speech.value?.ja?.trim() && speech.value.ja!==speech.value.text?speech.value.ja:'')
 const tools=[
   {key:'share',title:copy.share,icon:ScanLine},
   {key:'play',title:copy.interaction,icon:Sparkles},
@@ -40,6 +50,7 @@ let drag:{x:number;y:number;moved:boolean;pointer:number;part:string}|undefined
 let lastHit=false,previousKey='',lastAction=''
 function speak(value:Speech,ms=4900,reply=false) {
   if(!value.text || (!cfg.value.bubble && !text.value))return
+  tryTheme(false)
   message.value=value
   replyOpen.value=reply
   clearTimeout(tipTimer)
@@ -66,6 +77,7 @@ function invoke(key:string){
   signal('play',lastAction)
 }
 function readReply(){
+  if(trying.value){tryTheme(false);return}
   if(replyOpen.value)signal('open')
   message.value=undefined
 }
@@ -147,6 +159,9 @@ function wheel(e:WheelEvent){
 }
 function onReady(instance:Stage){
   stage=instance
+  const modelId=activeModel.value?.id
+  const sample=sampleModel(model.value?.element?.querySelector('canvas'),instance.face?.())
+  if(modelId && sample)signal('themeSample',{modelId,sample})
   if(position)point(position)
   if(previousKey){stage.react(...reaction(previousKey));previousKey=''}
 }
@@ -160,6 +175,7 @@ function popup(e:MouseEvent){
   signal('menu')
 }
 const unsubscribe=listen((kind,payload)=>{
+  if(kind==='themeTry')tryTheme(payload===true)
   if(kind==='cursor')point(payload as Cursor)
   if(kind==='react'){
     const voice=payload as Reaction
@@ -181,6 +197,7 @@ const unsubscribe=listen((kind,payload)=>{
   }
 })
 watch([()=>activeModel.value?.id,()=>role.value.id,()=>state.value.cores[activeModel.value?.version||3]],([id,,core],[old,,prevCore])=>{
+  tryTheme(false)
   broken.value=''
   message.value=undefined
   sleeping.value=false
@@ -195,6 +212,7 @@ watch([()=>cfg.value.size,()=>cfg.value.pass,()=>role.value.active,()=>cfg.value
   if(cfg.value.pass)escapeDrag()
 })
 watch(()=>cfg.value.bubble,enabled=>{if(!enabled)message.value=undefined})
+watch(()=>state.value.visible && !state.value.paused && cfg.value.bubble,ok=>{if(!ok)tryTheme(false)})
 onMounted(()=>{
   document.documentElement.classList.add('transparent')
   delayed=window.setTimeout(()=>{if(!message.value)act('greeting')},480)
@@ -216,25 +234,25 @@ onMounted(()=>{
 onBeforeUnmount(()=>{
   unsubscribe()
   clearInterval(restTimer)
-  for(const timeout of [tipTimer,clickTimer,delayed])clearTimeout(timeout)
+  for(const timeout of [tipTimer,clickTimer,delayed,tryTimer])clearTimeout(timeout)
 })
 </script>
 <template>
   <main class="pet" @contextmenu="popup" @pointerdown="down" @pointerup="finish" @pointercancel="finish"
     @lostpointercapture="escapeDrag" @wheel.prevent="wheel">
     <Transition name="bubble">
-      <button class="pet-line" data-interactive v-if="message && !text" :key="message.text"
-        :class="{pair:japanese}" :aria-label="replyOpen?copy.panel:copy.dismiss" @pointerdown.stop @click="readReply">
+      <button class="pet-line themed-speech tail" data-interactive v-if="speech && !text" :key="speech.text" :data-trying="trying"
+        :class="{pair:japanese}" :aria-label="!trying && replyOpen?copy.panel:copy.dismiss" @pointerdown.stop @click="readReply">
         <span v-if="japanese" class="jp" lang="ja">{{japanese}}</span>
-        <span class="cn">{{message.text}}</span>
+        <span class="cn">{{speech.text}}</span>
       </button>
     </Transition>
-    <button ref="fallback" v-if="text" class="mini" :title="broken || t.extra.doubles">
-      <BellRing :size="19"/><span><b>{{role.name}}</b><small>{{broken||message?.text||t.extra.doubles}}</small></span>
+    <button ref="fallback" v-if="text" class="mini themed-speech" :title="broken || t.extra.doubles">
+      <BellRing :size="19"/><span><b>{{role.name}}</b><small>{{broken||speech?.text||t.extra.doubles}}</small></span>
     </button>
     <ModelStage v-else ref="model" class="live-pet" :model="activeModel" :item="shown" :paused="state.paused || !state.visible" quiet
       @ready="onReady" @remove="stage=undefined" @fatal="onFailure" />
-    <aside v-if="!text && !cfg.pass && cfg.toolbar" class="pet-tools" :style="{'--inset':inset+'px'}" @pointerdown.stop @wheel.stop>
+    <aside v-if="!text && !cfg.pass && cfg.toolbar" class="pet-tools themed-tools" :style="{'--inset':inset+'px'}" @pointerdown.stop @wheel.stop>
       <button type="button" v-for="tool in tools" :key="tool.key" :data-tool="tool.key" data-interactive :aria-label="tool.title"
         @click="invoke(tool.key)"><component :is="tool.icon"/><span>{{tool.title}}</span>
       </button>
@@ -245,26 +263,21 @@ onBeforeUnmount(()=>{
 .pet{--gap:min(196px,calc(100vh - 145px));position:relative;display:flex;flex-direction:column;height:100%;align-items:center;justify-content:flex-end;overflow:hidden;cursor:grab;touch-action:none}
 .pet:active{cursor:grabbing}
 .live-pet{width:100%;height:calc(100% - var(--gap));flex:none;filter:drop-shadow(0 2px 3px #1b243720)}
-.pet-line,.mini{background:linear-gradient(155deg,#e4f2fffa,#cde4fbf2);border:1px solid #f4faffbb;border-radius:18px;box-shadow:0 3px 12px #162c5324,0 1px 3px #19335713;overflow-wrap:anywhere}
 .pet-line{position:absolute;bottom:calc(100% - var(--gap) + 12px);max-width:min(324px,92%);min-width:min(115px,85%);width:fit-content;padding:12px 17px;
-  color:#263953;font-weight:510;z-index:2;white-space:pre-wrap;line-break:strict;text-align:start;cursor:pointer}
-.pet-line::after{content:"";position:absolute;width:14px;height:12px;background:#cfe5fa;bottom:-11px;left:calc(50% - 7px);clip-path:polygon(0 0,100% 0,50% 100%)}
+  font-weight:510;z-index:2;white-space:pre-wrap;line-break:strict;text-align:start;cursor:pointer}
 .pet-line span{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;-webkit-line-clamp:3;font-size:clamp(15px,5.45vw,19px);line-height:1.48;text-wrap:pretty}
-.pet-line .jp{font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;font-weight:500;letter-spacing:.01em}
-.pet-line.pair .cn{font-size:clamp(14px,4.5vw,16px);color:#455973;margin-top:5px;font-weight:450;-webkit-line-clamp:2;line-height:1.5}
+.pet-line.pair .cn{font-size:clamp(14px,4.5vw,16px);margin-top:5px;font-weight:450;-webkit-line-clamp:2;line-height:1.5}
+.pet-line[data-trying=true] span{text-wrap:balance}
 .pet-line:not(.pair) .cn{-webkit-line-clamp:5}
 .pet-line:hover{box-shadow:0 4px 13px #162c5333}
-.pet-tools{position:absolute;display:flex;flex-direction:column;gap:6px;bottom:max(var(--inset,0px),clamp(13px,6.1vh,52px));right:10px;pointer-events:none}
-.pet-tools button{position:relative;pointer-events:auto;width:33px;height:33px;display:grid;place-items:center;border-radius:11px;border:1px solid #ffffffc9;background:linear-gradient(152deg,#f0f8fffa,#d6eafeef);box-shadow:0 2px 6px #12274e25,0 1px 1px #27436b2b;color:#314b6a;cursor:pointer}
-.pet-tools button svg{width:17px;height:17px;stroke-width:1.9}
-.pet-tools [data-tool="open"]{color:#fff;background:linear-gradient(140deg,#587eb5,#315795);border-color:#c9e4ffc4}
-.pet-tools [data-tool="play"] svg{fill:#6d96c238}
-.pet-tools button:hover{transform:scale(1.08);background:#365c91;color:white;box-shadow:0 4px 8px #17315f35}
+.pet-tools{position:absolute;bottom:max(var(--inset,0px),clamp(13px,6.1vh,52px));right:10px;pointer-events:none}
+.pet-tools button{position:relative;pointer-events:auto}
+.pet-tools button:hover{transform:scale(1.08);box-shadow:0 4px 8px #17315f35}
 .pet-tools button:active{transform:scale(.95)}
-.pet-tools span{position:absolute;right:calc(100% + 7px);max-width:min(204px,65vw);width:max-content;white-space:normal;padding:6px 10px;font-size:11px;line-height:1.5;border-radius:9px;background:#263b59ef;color:white;opacity:0;transition:opacity .12s;pointer-events:none}
+.pet-tools span{position:absolute;right:calc(100% + 7px);max-width:min(204px,65vw);width:max-content;white-space:normal;padding:6px 10px;font-size:11px;line-height:1.5;border-radius:9px;background:var(--toast-bg);color:var(--toast-ink);opacity:0;transition:opacity .12s;pointer-events:none}
 .pet-tools button:hover span{opacity:1;transition-delay:.4s}
-.mini{margin-bottom:18px;display:flex;gap:12px;color:#2e4b75;text-align:left;padding:12px 16px;align-items:center;max-width:92%;cursor:inherit}
-.mini svg{flex:none}.mini b,.mini small{display:block}.mini small{font-size:12px;color:#3e536f;margin-top:3px;max-height:54px;overflow:hidden;white-space:normal}
+.mini{margin-bottom:18px;display:flex;gap:12px;text-align:left;padding:12px 16px;align-items:center;max-width:92%;cursor:inherit}
+.mini svg{flex:none}.mini b,.mini small{display:block}.mini small{font-size:12px;margin-top:3px;max-height:54px;overflow:hidden;white-space:normal}
 .bubble-enter-active,.bubble-leave-active{transition:.2s ease}
 .bubble-enter-from,.bubble-leave-to{opacity:0;transform:translateY(5px) scale(.96)}
 @media(max-height:410px){.pet-tools{right:7px;gap:4px;bottom:max(var(--inset,0px),12px)}.pet-tools button{width:29px;height:29px}}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,ref} from 'vue'
-import {MessageCircle,Shirt,Boxes,Settings2,BookHeart,Cable,Eye,EyeOff,Minus,Square,X,CheckCircle2,AlertCircle,FolderInput,BookOpenText} from '@lucide/vue'
+import {MessageCircle,Shirt,Boxes,Settings2,BookHeart,Cable,Eye,EyeOff,Minus,Square,X,CheckCircle2,AlertCircle,FolderInput,BookOpenText,Palette} from '@lucide/vue'
 import {t,navigate,showNew,showPicker,page,state,notice,isError,signal,perform,importFeedback,canChange,type Page} from './store'
 import {initPictures} from './preview'
 import Showcase from './Showcase.vue'
@@ -11,15 +11,16 @@ import LibraryView from './LibraryView.vue'
 import ProfileView from './ProfileView.vue'
 import ConnectionView from './ConnectionView.vue'
 import ReaderView from './ReaderView.vue'
+import ThemeView from './ThemeView.vue'
 import SettingsView from './SettingsView.vue'
 import brand from '../resources/brand.svg'
 import './panel.css'
 
 const items=[
   {id:'home',icon:MessageCircle},{id:'wardrobe',icon:Shirt},{id:'library',icon:Boxes},
-  {id:'persona',icon:BookHeart},{id:'connect',icon:Cable},{id:'reader',icon:BookOpenText},{id:'settings',icon:Settings2}
+  {id:'persona',icon:BookHeart},{id:'connect',icon:Cable},{id:'reader',icon:BookOpenText},{id:'theme',icon:Palette},{id:'settings',icon:Settings2}
 ] as const
-const keys=[1,2,3,4,5,7,6]
+const keys=[1,2,3,4,5,7,8,6]
 const isMac=computed(()=>state.value.platform==='darwin')
 const dragging=ref(false)
 let depth=0
@@ -95,6 +96,7 @@ onMounted(()=>{
     <ProfileView v-if="page==='persona'"/>
     <ConnectionView v-if="page==='connect'"/>
     <ReaderView v-if="page==='reader'"/>
+    <ThemeView v-if="page==='theme'"/>
     <SettingsView v-if="page==='settings'"/>
   </div>
   <RolePicker/>

@@ -2,6 +2,7 @@
 
 const { DatabaseSync } = require('node:sqlite')
 const { randomUUID } = require('node:crypto')
+const themes = require('./themes.cjs')
 const personas = {
   rana:require('../resources/personas/rana.json')
 }
@@ -34,12 +35,13 @@ function initial(labels) {
   return {current:'rana', characters:['rana'].map(id=>starter(id,labels)),
     desktop:{size:466,portrait:true,toolbar:true,bilingual:true,eco:false,background:"auto",follow:true,pass:false,front:true,locked:false,bubble:true,quiet:true,sleep:10,panel:false,auto:false},
     ai:{preset:'offline',model:'qwen3.7-plus',base:'https://dashscope.aliyuncs.com/compatible-mode/v1',vision:true,json:true,temperature:0.75,history:12},
-    position:null,version:2}
+    themes:themes.defaults(),position:null,version:2}
 }
 
 function update(state,action,body,models,ui) {
   const role = state.characters.find(c=>c.id===state.current)
   const replaceLook = (outfit) => {role.active = outfit.id; return outfit}
+  if(typeof action==='string' && action.startsWith('theme.'))return themes.apply(state,role,action,body)
   switch(action) {
     case 'role.select':
       assert(state.characters.some(c=>c.id===body.id))
@@ -121,11 +123,14 @@ function update(state,action,body,models,ui) {
       role.active=found.id
       break
     }
-    case 'look.remove':
+    case 'look.remove': {
       assert(body.id!=='text' && role.looks.length>1 && role.looks.some(o=>o.id===body.id))
+      const removed=role.looks.find(o=>o.id===body.id).modelId
       role.looks=role.looks.filter(o=>o.id!==body.id)
+      if(role.modelThemes && !role.looks.some(o=>o.modelId===removed))delete role.modelThemes[removed]
       if (role.active===body.id) role.active=role.looks[0].id
       break
+    }
     case 'desktop': {
       const src={...state.desktop,...body}
       state.desktop={...flags(['follow','pass','front','locked','bubble','quiet','panel','auto','portrait','eco','toolbar','bilingual'],src),
@@ -152,6 +157,7 @@ function openStore(filename,ui) {
   `)
   const existing=db.prepare('SELECT data FROM config WHERE id=1').get()
   let state=existing?JSON.parse(existing.data):initial(ui.wardrobe)
+  themes.repair(state)
   const write=db.prepare('INSERT OR REPLACE INTO config(id,data) VALUES(1,?)')
   // Older local previews stored only the Chinese text and a single layout.
   if(!db.prepare("PRAGMA table_info(messages)").all().some(c=>c.name==='ja'))db.exec("ALTER TABLE messages ADD COLUMN ja TEXT NOT NULL DEFAULT ''")
@@ -159,9 +165,8 @@ function openStore(filename,ui) {
   if(state.version===1){
     state.desktop={...initial(ui.wardrobe).desktop,...state.desktop}
     state.version=2
-    write.run(JSON.stringify(state))
   }
-  if (!existing) write.run(JSON.stringify(state))
+  if (!existing || existing.data!==JSON.stringify(state))write.run(JSON.stringify(state))
   function tx(fn) {
     db.exec('BEGIN IMMEDIATE')
     try {const value=fn(); db.exec('COMMIT');return value}

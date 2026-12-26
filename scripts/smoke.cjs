@@ -354,14 +354,14 @@ async function uiTests({app,pet,panel:p},live){
   await app.evaluate(({BrowserWindow})=>{
     BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('view=panel')).setSize(866,576)
   })
-  for(const id of ['home','settings','library','wardrobe','persona','reader','connect']){
+  for(const id of ['home','settings','library','wardrobe','persona','reader','theme','connect']){
     await p.click(byPage(id))
     await p.waitForTimeout(180)
     const clipped=await p.evaluate(()=>[...document.querySelectorAll('.view-header,.content,.segment,.composer,.input-frame')].filter(el=>el.clientWidth && el.scrollWidth>el.clientWidth+3).map(el=>[el.className,el.clientWidth,el.scrollWidth]))
     if(clipped.length)console.warn('  layout',id,clipped)
     if(process.env.SUZU_SHOTS)await p.screenshot({path:path.join(evidence,'small-'+id+'.png'),scale:'css'})
   }
-  check('toggle tray companion, night scene, all seven views at minimum size')
+  check('toggle tray companion, night scene, all eight views at minimum size')
 }
 async function main(){
   fs.mkdirSync(evidence,{recursive:true})

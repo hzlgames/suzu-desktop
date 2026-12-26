@@ -2,8 +2,9 @@
 
 基于 Electron 45、Vue 3 与 TypeScript 的非官方 Live2D 桌面伙伴，面向 macOS Apple 芯片与 Windows x64。
 内置首位角色预设要乐奈，支持多角色人格、独立记忆、换装、表情动作、中日双语气泡、鼠标跟随、拖动、摸头、手动截图预览与陪伴浏览。
+支持自定义界面与气泡配色，可从本地模型画面自动取色，并按角色或模型自动切换，也能固定当前方案。
 
-![Suzu 陪伴浏览设置](docs/images/companion.png)
+![Suzu 主题配色](docs/images/theme.png)
 
 本仓库仅包含源码、界面素材与预设文本，不含角色模型、Live2D Core、API 密钥、私人数据与公开安装包。尚未导入模型或 Core 时也能以文字模式运行，双击桌宠即可打开主面板。
 
@@ -25,6 +26,8 @@ npm start
 Cubism 3/4/5 常规模型需要 `live2dcubismcore.min.js`，请先访问 [Live2D Web SDK 官方下载页](https://www.live2d.com/en/sdk/download/web/) 阅读并同意条款，模型库支持直接导入 Web SDK ZIP 或该 JS 文件。旧版 Cubism 2.1 模型需要自行准备合法可信的 `live2d.min.js`，该版本已停止维护且代码会在应用内执行。
 
 ## 陪伴浏览设置
+
+![Suzu 陪伴浏览设置](docs/images/companion.png)
 
 首次启用浏览器扩展前需要 Go 1.22+。先在源码目录执行 `npm run build:native`，再运行 `npm start`（已集成扩展构建）。
 
@@ -65,6 +68,7 @@ npm start
 | `src/Panel.vue` | Vue 3 + TypeScript + Vite 主面板 |
 | `src/live/` | 双代 Live2D 模型 WebGL 渲染实现 |
 | `resources/personas/rana.json`、`resources/personas/rana.ja.json` | 要乐奈人格配置、中文离线台词及对应日文 |
+| `src/ThemeView.vue`、`electron/themes.cjs`、`resources/palettes.json` | 主题配色 |
 | `resources/ui.json` | 界面标签文案 |
 
 - `browser/` 存放 MV3 扩展源码

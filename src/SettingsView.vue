@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {ref,computed,watch} from 'vue'
-import {AppWindow,Check,FolderOpen,Hand,Keyboard,Monitor,RotateCcw,ShieldCheck} from '@lucide/vue'
-import {state,t,save,perform,call,signal,type Desktop} from './store'
+import {AppWindow,Check,FolderOpen,Hand,Keyboard,Monitor,Palette,RotateCcw,ShieldCheck} from '@lucide/vue'
+import {state,t,navigate,save,perform,call,signal,type Desktop} from './store'
+import themeCopy from '../resources/theme.json'
 import Toggle from './Toggle.vue'
 import floating from '../resources/float.json'
 import c from '../resources/controls.json'
@@ -34,7 +35,10 @@ watch(()=>settings.value.size,v=>size.value=v)
 <section class="view settings-content" data-view="settings">
   <header class="view-header">
     <div><h1>{{s.title}}</h1><p>{{s.desc}}</p></div>
-    <button class="btn" :title="t.looks.general.resetHint" @click="signal('recover')"><RotateCcw/>{{t.extra.resetWindow}}</button>
+    <div class="row">
+      <button class="btn" data-theme-open :title="themeCopy.toTheme" @click="navigate('theme')"><Palette/>{{t.nav.theme}}</button>
+      <button class="btn" :title="t.looks.general.resetHint" @click="signal('recover')"><RotateCcw/>{{t.extra.resetWindow}}</button>
+    </div>
   </header>
   <div class="scroller content">
     <div class="settings-grid">
@@ -114,7 +118,7 @@ watch(()=>settings.value.size,v=>size.value=v)
 .active .sky{box-shadow:0 0 0 2px var(--accent)}
 .sky img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 46%}
 .sky img+img{clip-path:polygon(62% 0,100% 0,100% 100%,38% 100%)}
-.sky svg{position:absolute;bottom:6px;right:6px;background:var(--accent);color:white;border-radius:50%;padding:3px;height:20px;width:20px}
+.sky svg{position:absolute;bottom:6px;right:6px;background:var(--accent);color:var(--on-accent);border-radius:50%;padding:3px;height:20px;width:20px}
 .range-field{display:flex;flex-direction:column;gap:12px;border-block:1px solid var(--line);padding:16px 0 19px}
 .range-field h4{font-weight:560}
 </style>

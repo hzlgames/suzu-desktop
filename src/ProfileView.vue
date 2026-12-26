@@ -108,7 +108,7 @@ function exportRole(){
 <style scoped>
 #prompt{min-height:215px;height:clamp(215px,30vh,410px)}
 .memo-list{max-height:300px;overflow:auto}
-.memo{font-size:13px;background:#f7f9f6;border-radius:12px;padding:12px 13px 8px;line-height:1.75;margin-top:8px}
+.memo{font-size:13px;background:var(--light);border-radius:12px;padding:12px 13px 8px;line-height:1.75;margin-top:8px}
 .memo p,.example p{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 .memo time{font-size:11px;color:var(--muted)}.memo .row{margin-top:5px}
 .empty{padding:19px 4px 7px;max-width:250px;margin:auto}

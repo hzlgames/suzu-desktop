@@ -82,7 +82,7 @@ async function crop(value:Crop|null){
 .screen{position:relative;overflow:hidden;align-self:center;touch-action:none;outline:1px solid #1c432d20;border-radius:6px;flex:none}
 .original{cursor:crosshair}
 .screen img{display:block;width:auto;height:auto;max-height:min(50vh,calc(86vh - 288px));max-width:min(704px,calc(90vw - 55px));object-fit:contain}
-.selection{position:absolute;pointer-events:none;box-shadow:0 0 0 999px rgba(19,36,41,.52),inset 0 0 0 2px #e9fff5;outline:1px solid #338063}
-.selection::after{content:"";position:absolute;inset:1px;border:1px dashed #3e8966}
+.selection{position:absolute;pointer-events:none;box-shadow:0 0 0 999px rgba(19,36,41,.52),inset 0 0 0 2px var(--mint);outline:1px solid var(--focus)}
+.selection::after{content:"";position:absolute;inset:1px;border:1px dashed var(--focus)}
 .preview-box .pill{flex:none}
 </style>

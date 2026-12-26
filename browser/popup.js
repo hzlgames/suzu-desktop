@@ -40,6 +40,12 @@ function updateCount(){
 }
 function display(){
   const enabled=!!sites[site],online=!!desktop.ok
+  // Read only committed, typed color tokens, never a user profile or CSS.
+  for(const name of ['paper','card','ink','muted','line','mint','light','accent','red','input','border','button','button-hover','on-button','focus','switch','switch-dot','faint']){
+    const color=desktop.colors?.[name]
+    if(typeof color==='string' && /^#[\da-f]{6}$/i.test(color))document.documentElement.style.setProperty('--'+name,color)
+    else document.documentElement.style.removeProperty('--'+name)
+  }
   $('status').dataset.on=String(online)
   $('status').querySelector('span').textContent=online?(desktop.ai?desktop.model:ui.localOnly):ui.waiting
   $('status').title=online && desktop.ai?desktop.model:ui.check

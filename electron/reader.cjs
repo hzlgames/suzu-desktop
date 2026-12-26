@@ -27,7 +27,7 @@ function readSettings(file){
       grant:typeof value.grant==='string'?value.grant:'',provider:value.provider}
   }catch{return {...defaults}}
 }
-function createReader({store,chat,data,root,home,testRoot,notify,available,attach,now=Date.now,bridgeFactory=createBridge}){
+function createReader({store,chat,data,root,home,testRoot,notify,available,attach,popupColors,now=Date.now,bridgeFactory=createBridge}){
   const file=path.join(data,'browser-preferences.json')
   let state=readSettings(file)
   let revision=randomUUID(),seen=false,auto,questionInFlight,changing=false,failed=false,lastAuto=0,lastUser=0,lastLine
@@ -203,7 +203,7 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
     if(!state.enabled || !bridge.live())return fail('unlinked')
     if(!m || typeof m!=='object')return fail()
     if(!seen){seen=true;update()}
-    if(m.type==='status')return status()
+    if(m.type==='status')return m.popup===true && popupColors?{...status(),colors:popupColors()}:status()
     if(m.type==='cancel'){
       // An independent Native Messaging process can deliver cancellation
       // before its older ambient request reaches the socket.

@@ -132,8 +132,8 @@ async function apply(forget=false) {
 </template>
 <style scoped>
 .providers{display:grid;grid-template-columns:repeat(5,1fr);gap:11px}
-.provider{border:1px solid var(--line);border-radius:15px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;padding:15px;position:relative;font-size:13px;font-weight:610;color:#52655d}
-.provider:hover{background:#f8faf7}.provider.chosen{border-color:#79ae93;background:#eff7f0;color:var(--deep)}.provider>svg{width:21px;height:21px}
+.provider{border:1px solid var(--line);border-radius:15px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;padding:15px;position:relative;font-size:13px;font-weight:610;color:var(--ink-soft)}
+.provider:hover{background:var(--light)}.provider.chosen{border-color:var(--focus);background:var(--mint);color:var(--deep)}.provider>svg{width:21px;height:21px}
 .provider .tick{width:16px;height:16px;position:absolute;right:11px;top:12px;color:var(--accent)}
 .key-control{position:relative}.key-control input{padding-right:45px}.key-control .icon{position:absolute;right:5px;top:50%;margin-top:-17px}
 .offline-settings{display:grid;grid-template-columns:1fr 1fr;gap:17px}.offline-settings .btn{align-self:flex-start;margin-top:6px}

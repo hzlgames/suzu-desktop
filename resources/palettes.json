@@ -1,0 +1,62 @@
+{
+  "rana": {
+    "name": "茶弦琥珀",
+    "primary": "#5B9A74",
+    "secondary": "#466B95",
+    "highlight": "#D4963B",
+    "surface": "#F5F7F6",
+    "bubble": "#F0F6F2",
+    "opacity": 92,
+    "button": "#2E5E48",
+    "ink": "#1D2422",
+    "bubbleInk": "#1B2622"
+  },
+  "suzu": {
+    "name": "青铃素白",
+    "primary": "#327762",
+    "secondary": "#4F84B5",
+    "highlight": "#C7923B",
+    "surface": "#FFFFFF",
+    "bubble": "#D7EBFE",
+    "opacity": 95,
+    "button": "#327762",
+    "ink": "#1A2421",
+    "bubbleInk": "#162B3D"
+  },
+  "sky": {
+    "name": "澄空薄岚",
+    "primary": "#3B82C4",
+    "secondary": "#6B72B8",
+    "highlight": "#38B2AC",
+    "surface": "#F4F8FC",
+    "bubble": "#EBF4FC",
+    "opacity": 88,
+    "button": "#265C94",
+    "ink": "#182433",
+    "bubbleInk": "#172A3D"
+  },
+  "rose": {
+    "name": "绯陶暖雾",
+    "primary": "#C4636E",
+    "secondary": "#9E7558",
+    "highlight": "#D9934C",
+    "surface": "#FAF5F2",
+    "bubble": "#F7ECE7",
+    "opacity": 93,
+    "button": "#8F3D4A",
+    "ink": "#2E1E20",
+    "bubbleInk": "#331F22"
+  },
+  "night": {
+    "name": "深宵星墨",
+    "primary": "#73B398",
+    "secondary": "#7C92C4",
+    "highlight": "#E0AE5C",
+    "surface": "#161A22",
+    "bubble": "#202632",
+    "opacity": 90,
+    "button": "#68AD91",
+    "ink": "#E6EBF2",
+    "bubbleInk": "#EAF0F6"
+  }
+}

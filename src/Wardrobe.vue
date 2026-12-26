@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
-import {Check,Heart,FolderOpen,Search,Shirt,Shuffle,SlidersHorizontal,Type,X} from '@lucide/vue'
+import {Check,Heart,FolderOpen,Search,Shirt,Shuffle,Palette,SlidersHorizontal,Type,X} from '@lucide/vue'
 import {role,draft,equipped,t,pictures,modelOf,ready,navigate,save,swap,clone,type Outfit} from './store'
 import {picId,inspecting,panelStage,rig,enqueue} from './preview'
 import copy from '../resources/extra.json'
+import themeCopy from '../resources/theme.json'
 import Inspector from './Inspector.vue'
 const g=t.looks.general
 const items=computed(()=>role.value.looks.filter(o=>o.modelId!=='text'))
@@ -42,6 +43,7 @@ function star(o:Outfit){save('look.favorite',{id:o.id})}
     <header class="view-header">
       <h1>{{t.wardrobe.title}}<span class="meta">{{items.length}} {{g.wardrobeLabel}}</span></h1>
       <div class="row">
+        <button class="icon" data-theme-open :title="themeCopy.toTheme" :aria-label="t.nav.theme" @click="navigate('theme')"><Palette/></button>
         <button class="icon" :title="g.random" :aria-label="g.random" @click="shuffle" :disabled="found.length<2"><Shuffle/></button>
         <button class="btn" @click="navigate('library')" :title="t.library.title"><FolderOpen/>{{t.nav.library}}</button>
       </div>
@@ -71,6 +73,7 @@ function star(o:Outfit){save('look.favorite',{id:o.id})}
               <img v-if="pictures[picId(outfit)]" :src="pictures[picId(outfit)]">
               <i class="spinner" v-else-if="ready(modelOf(outfit))"></i>
               <div class="pill warm" v-else>{{t.library.missing}}</div>
+              <div class="color-link" v-if="role.modelThemes?.[outfit.modelId]" :title="themeCopy.overridden"><Palette :size="14"/></div>
               <div class="equipped" v-if="equipped.id===outfit.id"><Check :size="13"/></div>
             </div>
             <div class="caption"><span class="ellipsis">{{outfit.name}}</span>
@@ -89,26 +92,27 @@ function star(o:Outfit){save('look.favorite',{id:o.id})}
   </section>
 </template>
 <style scoped>
+.color-link{position:absolute;bottom:8px;right:8px;border-radius:50%;padding:5px;color:var(--accent);background:var(--card);box-shadow:var(--shadow)}
 .filters{padding:0 var(--pad) 17px}
 .dotted{height:38px;border-radius:11px}
 .segment button{padding:6px 13px}
 .wardrobe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(137px,1fr));gap:14px 13px;padding-bottom:4px}
 .look{position:relative;min-width:0;border:1px solid var(--line);overflow:hidden;border-radius:16px;transition:.2s border-color,.2s box-shadow}
-.look:hover{box-shadow:0 3px 14px #3649300e;border-color:#a5beae}
-.look.current{border-color:#4a977d;box-shadow:0 0 0 1px #4a977d}
+.look:hover{box-shadow:0 3px 14px #3649300e;border-color:var(--focus)}
+.look.current{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
 .wear{display:block;min-width:0;width:100%;text-align:left}
-.look .mannequin{height:clamp(122px,19.5vh,210px);background:linear-gradient(145deg,#d3e6de,#faf2de);position:relative;overflow:hidden;display:grid;place-items:center}
-.mannequin.legacy{background:linear-gradient(145deg,#e5e4ec,#f8eee6)}
-.look:nth-child(3n+2) .mannequin{background:linear-gradient(160deg,#dfebef,#f2f5fa)}
-.look:nth-child(3n+3) .mannequin{background:linear-gradient(160deg,#f8e3d4,#faf2ec)}
+.look .mannequin{height:clamp(122px,19.5vh,210px);background:linear-gradient(145deg,var(--mint),color-mix(in srgb,var(--highlight) 11%,var(--card)));position:relative;overflow:hidden;display:grid;place-items:center}
+.mannequin.legacy{background:linear-gradient(145deg,var(--avatar),var(--light))}
+.look:nth-child(3n+2) .mannequin{background:linear-gradient(160deg,color-mix(in srgb,var(--secondary) 18%,var(--paper)),var(--input))}
+.look:nth-child(3n+3) .mannequin{background:linear-gradient(160deg,color-mix(in srgb,var(--highlight) 19%,var(--paper)),var(--card))}
 .mannequin img{height:113%;position:absolute;top:1px;left:50%;transform:translateX(-50%);transition:height .32s cubic-bezier(.19,.88,.46,1)}
 .look:hover .mannequin img{height:120%}
 .caption{padding:9px 11px 10px;font-weight:570;font-size:13px;color:var(--ink)}
 .caption span,.caption small{display:block}.caption small{margin-top:3px;font-size:10.5px;font-weight:730;color:var(--muted);letter-spacing:.45px}
-.look.current .caption{background:#f3f9f4;color:var(--deep)}
-.equipped{position:absolute;bottom:8px;left:9px;background:#347b62;color:white;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;box-shadow:0 1px 3px #21382320}
+.look.current .caption{background:var(--light);color:var(--deep)}
+.equipped{position:absolute;bottom:8px;left:9px;background:var(--button);color:var(--on-button);width:20px;height:20px;border-radius:50%;display:grid;place-items:center;box-shadow:0 1px 3px #21382320}
 .equipped svg{stroke-width:2.5}
-.star{position:absolute;right:8px;top:8px;background:#fffffff0;border-radius:50%;color:#71827b;box-shadow:0 1px 5px #30403612}
-.star.liked,.star:hover{color:#ca695a;background:#fffaf6}
+.star{position:absolute;right:8px;top:8px;background:var(--card);border-radius:50%;color:var(--muted);box-shadow:0 1px 5px #30403612}
+.star.liked,.star:hover{color:var(--favorite);background:var(--card)}
 @media(max-width:1050px){.wardrobe-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.caption{font-size:12px}.segment button{padding:6px 10px}}
 </style>

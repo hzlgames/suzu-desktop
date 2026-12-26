@@ -1,5 +1,6 @@
 import { computed, reactive, ref, shallowRef } from 'vue'
 import type { Appearance,Emotion,Gesture } from './stage'
+import type { ThemeState, ThemeValue } from './theme'
 import copy from '../resources/ui.json'
 import rolePreset from '../resources/personas/rana.json'
 import japanese from '../resources/personas/rana.ja.json'
@@ -7,7 +8,7 @@ import errors from '../resources/system.json'
 export const t=copy
 export const help=errors.help
 export type Outfit={id:string;name:string;modelId:string;look:Appearance;favorite?:boolean}
-export type Profile={id:string;name:string;roman:string;tagline:string;prompt:string;active:string;looks:Outfit[];notes:{id:string;text:string;time:number}[]}
+export type Profile={id:string;name:string;roman:string;tagline:string;prompt:string;active:string;looks:Outfit[];notes:{id:string;text:string;time:number}[];theme?:ThemeValue;modelThemes?:Record<string,ThemeValue>}
 export type Model={id:string;name:string;version:2|3;entry:string;label:string;warnings:string[];generated:boolean;motions:number;expressions:number;textures:number;performance:boolean}
 export type Desktop={toolbar:boolean;bilingual:boolean;portrait:boolean;eco:boolean;background:"daylight"|"evening"|"auto";size:number;sleep:number;follow:boolean;front:boolean;pass:boolean;panel:boolean;locked:boolean;auto:boolean;bubble:boolean;quiet:boolean}
 export type AI={preset:'offline'|'dashscope'|'openai'|'ollama'|'custom';base:string;model:string;temperature:number;json:boolean;vision:boolean;history:number}
@@ -18,10 +19,10 @@ export type Speech={text:string;ja?:string}
 export type Reaction=Speech&{key:string}
 export type Reply=Speech&{owner:string;emotion:Emotion;gesture:Gesture}
 export type Cursor={x:number;y:number;sx:number;sy:number;inset:number;drag:boolean}
-export type Page='home'|'wardrobe'|'library'|'persona'|'connect'|'settings'|'reader'
+export type Page='home'|'wardrobe'|'library'|'persona'|'connect'|'settings'|'reader'|'theme'
 export type Reader={enabled:boolean;ambient:boolean;minutes:number;cloud:boolean;live:boolean;seen:boolean;failed:boolean}
 export type State={current:string;greeting:Speech;characters:Profile[];desktop:Desktop;ai:AI;platform:string;version:string;visible:boolean;paused:boolean;packaged:boolean;toolbarInset:number;
-  reader:Reader;hasKey:boolean;models:Model[];cores:Record<2|3,string>;scanning:boolean;issues:string[];inbox:string;page?:Page;examples:{user:string;assistant:string}[]}
+  theme:ThemeState;reader:Reader;hasKey:boolean;models:Model[];cores:Record<2|3,string>;scanning:boolean;issues:string[];inbox:string;page?:Page;examples:{user:string;assistant:string}[]}
 export type Scan={added:number;count:number;warnings:string[]}
 type Packet<T>={ok:boolean;data:T;error?:string;code?:string}
 declare global {
@@ -144,6 +145,7 @@ listen((kind,value)=>{
     scanBusy.value=next.scanning
   }
   if(kind==='scan')scanBusy.value=!!value
+  if(kind==='theme')state.value={...state.value,theme:value as ThemeState}
   if(kind==='reader')state.value={...state.value,reader:value as Reader}
   if((kind==='readerError'||kind==='readerWarning')&&!petMode)toast(String(value),true)
   if(kind==='page' && value && typeof value==='string')navigate(value as Page)

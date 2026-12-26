@@ -67,10 +67,10 @@ async function restore(){
 </template>
 <style>
 .profile-choice{border-radius:15px;text-align:left;transition:background .15s;border:1px solid var(--line);padding:11px 14px;gap:14px}
-.profile-choice.picked{background:#f1f8f3;border-color:#a4ccb7;color:var(--deep)}
+.profile-choice.picked{background:var(--light);border-color:var(--focus);color:var(--deep)}
 .profile-choice:hover{background:var(--light)}
 .profile-choice strong,.profile-choice small{display:block}.profile-choice small{font-size:12px;color:var(--muted)}
-.portrait{width:44px;height:44px;flex:none;border-radius:50%;background:#e4eddf;overflow:hidden;position:relative;display:grid;place-items:center;color:var(--accent)}
+.portrait{width:44px;height:44px;flex:none;border-radius:50%;background:var(--avatar);overflow:hidden;position:relative;display:grid;place-items:center;color:var(--accent)}
 .portrait img{width:155%;max-width:none;position:absolute;top:0;left:50%;transform:translateX(-50%);height:auto}
 .portrait.v2 img{width:125%}
 .portrait.guitar img{width:188%;left:78%;top:-3%}
