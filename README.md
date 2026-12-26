@@ -1,40 +1,48 @@
 # Suzu 铃音
 
-基于 Electron 45、Vue 3 与 TypeScript 的非官方 Live2D 桌面伙伴，面向 macOS Apple 芯片与 Windows x64。
-内置首位角色预设要乐奈，支持多角色人格、独立记忆、换装、表情动作、中日双语气泡、鼠标跟随、拖动、摸头、手动截图预览、整屏识图与自主陪伴。
-支持自定义界面与气泡配色，可从本地模型画面自动取色，并按角色或模型自动切换，也能固定当前方案。
+| 下载 v0.5.7 | 解压后启动 |
+| --- | --- |
+| **[Mac 版 · Apple 芯片（arm64）](https://github.com/hzlgames/suzu-desktop/releases/download/v0.5.7/Suzu-v0.5.7-macOS-arm64.zip)** | 将 `Suzu.app` 拖入「应用程序」，双击打开。 |
+| **[Windows 版 · x64](https://github.com/hzlgames/suzu-desktop/releases/download/v0.5.7/Suzu-v0.5.7-Windows-x64.zip)** | 完整解压 ZIP，保留同目录下的文件，双击 `Suzu.exe`。 |
+
+[发行说明](https://github.com/hzlgames/suzu-desktop/releases/tag/v0.5.7) · [SHA-256 校验文件](https://github.com/hzlgames/suzu-desktop/releases/download/v0.5.7/SHA256SUMS.txt) · Mac 版使用本地自签名，未经 Apple 公证。Windows 版未签名。
+
+Suzu 是一款非官方 Live2D 桌面伙伴，内置要乐奈的角色设定和中日双语台词。你可以为不同角色设置独立记忆、造型和主题，让她跟随鼠标、回应摸头，或陪你一起看网页。
+
+**首次启动时，Suzu 会进入文字模式。** 两个桌面版都无需安装 Node.js 或 Go，也无需 API 密钥就能体验离线对话。下载包不含角色模型、Live2D Core 运行库或语音包。
+
+## 让角色显示在桌面上
+
+双击桌宠打开主面板，进入左侧「模型库」。先看模型文件的后缀，选对应的运行库。
+
+| 模型版本 | 模型文件 | 需要安装的 Live2D Core |
+| --- | --- | --- |
+| Cubism 3 / 4 / 5 | `*.model3.json` 和 `*.moc3` | 官方 Web SDK 的 ZIP，或其中的 `Core/live2dcubismcore.min.js` |
+| Cubism 2.1 | `*.model.json` 和 `*.moc` | 自行准备来源可信、有权使用的旧版 `live2d.min.js` |
+
+### 1. 安装运行库
+
+1. 使用 Cubism 3 / 4 / 5 模型时，点击「Live2D Core」下的「前往官方 SDK」，或打开 [Live2D 官方下载页](https://www.live2d.com/en/sdk/download/web/)。阅读并同意许可条款后，下载 **Cubism SDK for Web**。旧版 2.1 模型可直接使用上表对应的 JS 文件。
+2. 回到「模型库」，点击「安装运行库」，选择 **SDK 的 ZIP**（无需解压）或对应的 Core JS 文件。运行库会作为代码执行，请核对文件名和来源后再确认安装。
+3. 窗口会自动刷新。回到「模型库」，确认对应版本显示「已就绪」。同一版本的运行库只需安装一次。
+
+### 2. 导入模型并换上
+
+1. 准备好有权使用的模型，保留清单、模型文件、PNG 贴图和动作等文件的原始目录结构。
+2. 如果拿到的是 **模型 ZIP**，点击「导入模型文件」选择它。如果已经解压，点击「导入文件夹」选择包含模型清单的完整文件夹。也可以把 ZIP 或文件夹拖进模型库。
+3. 在列表上方选好目标角色，点击模型旁的「添为角色造型」。已添加的造型直接点「换上」。显示「使用中」后，桌宠就会切换到这个模型。
+
+如果模型旁仍显示「安装运行库」，请对照上表检查版本。如果模型没有出现在列表里，请检查贴图和清单是否齐全，查看模型库中的导入提示。更多细节见[模型目录说明](models/README.md)和[运行库说明](runtime/README.md)。
+
+在「主题配色」里，你可以从当前模型取色，自定义界面和气泡颜色，再将配色绑定到角色或模型。切换造型时会自动应用对应配色，也可以固定当前方案。
 
 ![Suzu 主题配色](docs/images/theme.png)
-
-本仓库仅包含源码、界面素材与预设文本，不含角色模型、Live2D Core、API 密钥、私人数据与公开安装包。尚未导入模型或 Core 时也能以文字模式运行，双击桌宠即可打开主面板。
-
-## 快速开始
-
-准备 Node.js 24+（建议 26）与 npm。首次启动会编译本机组件，macOS 需要 Xcode 命令行工具与 Node 开发头文件，Windows 需要 Go 1.22+。在终端依次执行以下命令。
-
-```sh
-git clone https://github.com/hzlgames/suzu-desktop.git
-cd suzu-desktop
-npm ci
-npm start
-```
-
-## 模型导入
-
-双击桌宠打开主面板并进入模型库，先安装对应的可信 Live2D Core，再导入自己有权使用的模型目录或 ZIP 并绑定给角色。开发时也可把模型直接放到 `models/` 目录并保留相对路径，或将 Core 放在 `runtime/` 目录使用（仅匹配 `electron/assets.cjs` 内置 SHA-256 的版本会自动加载，其他可信版本请在模型库中确认安装）。
-
-Cubism 3/4/5 常规模型需要 `live2dcubismcore.min.js`，请先访问 [Live2D Web SDK 官方下载页](https://www.live2d.com/en/sdk/download/web/) 阅读并同意条款，模型库支持直接导入 Web SDK ZIP 或该 JS 文件。旧版 Cubism 2.1 模型需要自行准备合法可信的 `live2d.min.js`，该版本已停止维护且代码会在应用内执行。
 
 ## 自主陪伴设置
 
 ![Suzu 陪伴浏览设置](docs/images/companion.png)
 
-从源码构建桌面模块时，macOS 需要 Xcode 命令行工具和 Node 开发头文件，Windows 需要 Go 1.22+。首次构建浏览器本机连接也需要 Go 1.22+。先在源码目录执行 `npm run build:native`，再运行 `npm start`（已集成扩展构建）。
-
-```sh
-npm run build:native
-npm start
-```
+桌面版已附带浏览器扩展。在「自主陪伴」中点击「启用并打开目录」，再按[陪伴浏览指南](陪伴浏览指南.md)在 Chrome 或 Edge 中加载扩展。只在普通桌面应用中使用屏幕识图时可以跳过这一步。
 
 打开「自主陪伴」，关闭安静模式，在支持视觉输入的模型下开启「屏幕识图」。桌宠可以看当前显示器的完整画面。时间、摸头、互动和新内容会增加兴趣值，兴趣越高，越可能接话。默认自然增加 60 点需要约 3 分钟，每轮上下浮动 25%。可以暂停、排除应用或核对刚才读到的图文。
 
@@ -61,6 +69,23 @@ Chrome 和 Edge 用扩展补充正文、字幕与站点规则。打开「网页 
 「自主陪伴 → 宽松陪看」可减少对普通搜索、在线文档、开发页面、普通编辑框和窗口标题的限制。开启后，屏幕上的草稿、评论和本机开发内容也可能发给模型。仍尊重暂停、网站与应用排除、无痕窗口及明确的密码与支付场景。
 
 ## 开发与测试
+
+### 从源码运行
+
+Suzu 使用 Electron 45、Vue 3 与 TypeScript。准备 Node.js 24+（建议 26）与 npm。首次启动会编译本机组件，macOS 需要 Xcode 命令行工具与 Node 开发头文件，Windows 需要 Go 1.22+。
+
+```sh
+git clone https://github.com/hzlgames/suzu-desktop.git
+cd suzu-desktop
+npm ci
+npm start
+```
+
+如需浏览器扩展连接，两平台都要准备 Go 1.22+，在 `npm ci` 后、`npm start` 前执行 `npm run build:native`。
+
+开发时也可将模型放入 `models/` 并保留相对路径，或将 Core 放入 `runtime/`。只有匹配 `electron/assets.cjs` 内置 SHA-256 的版本会自动加载，其他可信版本请在模型库中确认安装。
+
+### 测试与打包
 
 - `npm test` 仅运行单元测试。
 - `npm run check` 依次执行类型检查、构建、单元测试与 Electron 冒烟测试，需要桌面环境。
