@@ -1,0 +1,114 @@
+<script setup lang="ts">
+import {computed,ref,watch} from 'vue'
+import {Check,Heart,FolderOpen,Search,Shirt,Shuffle,SlidersHorizontal,Type,X} from '@lucide/vue'
+import {role,draft,equipped,t,pictures,modelOf,ready,navigate,save,swap,clone,type Outfit} from './store'
+import {picId,inspecting,panelStage,rig,enqueue} from './preview'
+import copy from '../resources/extra.json'
+import Inspector from './Inspector.vue'
+const g=t.looks.general
+const items=computed(()=>role.value.looks.filter(o=>o.modelId!=='text'))
+const search=ref('')
+const selected=ref('all')
+const starred=ref(false)
+const found=computed(()=>items.value.filter(o=>{
+  const m=modelOf(o)
+  if(starred.value&&!o.favorite)return false
+  if(selected.value==='saved' && o.id.startsWith('outfit-'))return false
+  if(selected.value==='old' && m?.version!==2)return false
+  if(selected.value==='new' && m?.version!==3)return false
+  return [o.name,m?.name,m?.label].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())
+}))
+watch(()=>role.value.id,()=>{selected.value='all';starred.value=false;search.value=''})
+watch(found,looks=>enqueue(looks),{immediate:true})
+function edit(){
+  if(!panelStage.value || !rig.value)return
+  draft.value=clone(equipped.value)
+  inspecting.value=true
+}
+function wear(item:Outfit){
+  if(!ready(modelOf(item))){navigate('library');return}
+  if(equipped.value.id===item.id)edit()
+  else swap(item)
+}
+function shuffle(){
+  const all=found.value.filter(o=>o.id!==equipped.value.id && ready(modelOf(o)))
+  if(all.length)swap(all[Math.floor(Math.random()*all.length)])
+}
+function star(o:Outfit){save('look.favorite',{id:o.id})}
+</script>
+<template>
+  <Inspector v-if="inspecting && draft" />
+  <section v-else class="view" data-view="wardrobe">
+    <header class="view-header">
+      <h1>{{t.wardrobe.title}}<span class="meta">{{items.length}} {{g.wardrobeLabel}}</span></h1>
+      <div class="row">
+        <button class="icon" :title="g.random" :aria-label="g.random" @click="shuffle" :disabled="found.length<2"><Shuffle/></button>
+        <button class="btn" @click="navigate('library')" :title="t.library.title"><FolderOpen/>{{t.nav.library}}</button>
+      </div>
+    </header>
+    <div class="filters stack">
+      <div class="row">
+        <label class="search-field grow"><Search/><input v-model="search" :placeholder="g.search"><button v-if="search" @click="search=''"><X/></button></label>
+        <button class="btn sm dotted" :class="{soft:starred}" :aria-pressed="starred" @click="starred=!starred"><Heart :fill="starred?'currentColor':'none'"/>{{g.favorites}}</button>
+      </div>
+      <div class="row spread">
+        <div class="segment">
+          <button v-for="key in (['all','new','old','saved'] as const)" :key="key" :class="{active:selected===key}" :data-tab="key" @click="selected=key">{{g[key]}}</button>
+        </div>
+        <span class="field-note num">{{found.length}} / {{items.length}}</span>
+      </div>
+    </div>
+    <div class="scroller content looks" :key="role.id+selected+starred">
+      <div v-if="!found.length" class="empty">
+        <Shirt/><p>{{items.length?t.extra.noMatch:copy.emptylooks}}</p>
+        <button class="btn" @click="navigate('library')" v-if="!items.length">{{t.extra.install}}</button>
+      </div>
+      <div class="wardrobe-grid" v-else>
+        <article class="look" v-for="outfit in found" :key="outfit.id" :class="{current:equipped.id===outfit.id}">
+          <button class="wear" @click="wear(outfit)" :data-look="outfit.modelId" :aria-pressed="equipped.id===outfit.id"
+            :title="outfit.name+' · '+(equipped.id===outfit.id?t.wardrobe.edit:t.wardrobe.wear)">
+            <div class="mannequin" :class="{legacy:modelOf(outfit)?.version===2}">
+              <img v-if="pictures[picId(outfit)]" :src="pictures[picId(outfit)]">
+              <i class="spinner" v-else-if="ready(modelOf(outfit))"></i>
+              <div class="pill warm" v-else>{{t.library.missing}}</div>
+              <div class="equipped" v-if="equipped.id===outfit.id"><Check :size="13"/></div>
+            </div>
+            <div class="caption"><span class="ellipsis">{{outfit.name}}</span>
+              <small class="ellipsis">{{!outfit.id.startsWith('outfit-')?g.saved:modelOf(outfit)?.version===3?'Our Notes':'GBP'}}</small>
+            </div>
+          </button>
+          <button class="star icon sm" :class="{liked:outfit.favorite}" :title="outfit.favorite?g.unstar:g.favorite" @click="star(outfit)"><Heart :fill="outfit.favorite?'currentColor':'none'"/></button>
+        </article>
+      </div>
+    </div>
+    <footer class="bar spread">
+      <button class="btn plain sm" @click="save('look.select',{id:'text'})" v-if="equipped.id!=='text'"><Type/>{{t.extra.clearStage}}</button>
+      <button class="btn plain sm" @click="navigate('library')" v-else><FolderOpen/>{{t.extra.install}}</button>
+      <button class="btn primary" @click="edit" :disabled="!panelStage||!rig" data-action="inspect"><SlidersHorizontal/>{{t.wardrobe.edit}}</button>
+    </footer>
+  </section>
+</template>
+<style scoped>
+.filters{padding:0 var(--pad) 17px}
+.dotted{height:38px;border-radius:11px}
+.segment button{padding:6px 13px}
+.wardrobe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(137px,1fr));gap:14px 13px;padding-bottom:4px}
+.look{position:relative;min-width:0;border:1px solid var(--line);overflow:hidden;border-radius:16px;transition:.2s border-color,.2s box-shadow}
+.look:hover{box-shadow:0 3px 14px #3649300e;border-color:#a5beae}
+.look.current{border-color:#4a977d;box-shadow:0 0 0 1px #4a977d}
+.wear{display:block;min-width:0;width:100%;text-align:left}
+.look .mannequin{height:clamp(122px,19.5vh,210px);background:linear-gradient(145deg,#d3e6de,#faf2de);position:relative;overflow:hidden;display:grid;place-items:center}
+.mannequin.legacy{background:linear-gradient(145deg,#e5e4ec,#f8eee6)}
+.look:nth-child(3n+2) .mannequin{background:linear-gradient(160deg,#dfebef,#f2f5fa)}
+.look:nth-child(3n+3) .mannequin{background:linear-gradient(160deg,#f8e3d4,#faf2ec)}
+.mannequin img{height:113%;position:absolute;top:1px;left:50%;transform:translateX(-50%);transition:height .32s cubic-bezier(.19,.88,.46,1)}
+.look:hover .mannequin img{height:120%}
+.caption{padding:9px 11px 10px;font-weight:570;font-size:13px;color:var(--ink)}
+.caption span,.caption small{display:block}.caption small{margin-top:3px;font-size:10.5px;font-weight:730;color:var(--muted);letter-spacing:.45px}
+.look.current .caption{background:#f3f9f4;color:var(--deep)}
+.equipped{position:absolute;bottom:8px;left:9px;background:#347b62;color:white;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;box-shadow:0 1px 3px #21382320}
+.equipped svg{stroke-width:2.5}
+.star{position:absolute;right:8px;top:8px;background:#fffffff0;border-radius:50%;color:#71827b;box-shadow:0 1px 5px #30403612}
+.star.liked,.star:hover{color:#ca695a;background:#fffaf6}
+@media(max-width:1050px){.wardrobe-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.caption{font-size:12px}.segment button{padding:6px 10px}}
+</style>

@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmhkvx4wm6QMaGus3qQ+VdU/28iOf83XXTxY77fJ6VfwhhWvlXS2xXb9J35a4NK5YwNON+9U0a4RUKAKGi6FCiTaNFQHX6wPRhuq/D7dxFWHL5VwPX/JHApKUw2P0yPpZ8YMmVFZ5N5kRed2ggwG4VxwgNcjj8BvJZw+ta2TGvOV/aw7vLOW22BdRNOls9bzNVl04140o5rzSp61y+3/JKZhRFIeyEwZEdBWl1O5A+aY1U3w5CTBkXk42Lg8C5YGIK2LAEwixxYYaE1ktw7JWmDyHWWHcheJTcwIx5RmT/Yb7zBvisePAdzUHL6NHRgkinzJ4MgQj8++iGLJHzACRzwIDAQAB",
+  "minimum_chrome_version": "116",
+  "incognito": "not_allowed",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging",
+    "storage",
+    "contextMenus"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "commands": {
+    "draft": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      }
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'; frame-src 'none'; img-src 'self'"
+  }
+}

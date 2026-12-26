@@ -1,0 +1,15 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="leaf" x1="0" y1=".1" x2=".84" y2="1"><stop stop-color="#52ad8d"/><stop offset=".62" stop-color="#307660"/><stop offset="1" stop-color="#245844"/></linearGradient>
+    <linearGradient id="rim" x2=".4" y2="1"><stop stop-color="#92d6ba"/><stop offset="1" stop-color="#488670"/></linearGradient>
+  </defs>
+  <rect x="1" y="1" width="98" height="98" rx="26" fill="url(#leaf)"/>
+  <rect x="2.4" y="2.4" width="95.2" height="95.2" rx="24" fill="none" stroke="url(#rim)" stroke-width="1.4" opacity=".7"/>
+  <g transform="rotate(10 50 50)">
+    <path d="M21 66Q29 61 29 47C29 34 37 26 48 26Q68 26 69 48Q70 60 77 66Q80 71 74 71H23Q17 70 21 66Z" fill="#fffbee"/>
+    <path d="M43 77Q49 88 56 77" fill="#ffce80" stroke="#ffce80" stroke-linecap="round" stroke-width="3"/>
+    <circle cx="49" cy="24" r="6" fill="#fffbee"/>
+    <path d="M53 51V37Q62 38 62 44Q58 42 56 43L56 55C55 65 38 67 39 58C40 53 47 51 53 51Z" fill="#367861"/>
+  </g>
+  <path d="M75 14C76 22 79 25 86 26Q76 28 75 37Q73 28 65 26Q73 24 75 14Z" fill="#ffce80"/>
+</svg>

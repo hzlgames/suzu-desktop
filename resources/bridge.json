@@ -1,0 +1,19 @@
+{
+  "id": "nnncbeffnfghjflbjihmnanjnkpbienm",
+  "host": "local.suzu.reader",
+  "files": [
+    "manifest.json",
+    "icon.png",
+    "brand.svg",
+    "copy.js",
+    "worker.js",
+    "policy.js",
+    "extract.js",
+    "watch.js",
+    "popup.js",
+    "popup.html",
+    "popup.css",
+    "defuddle.js",
+    "LICENSE.txt"
+  ]
+}

@@ -1,0 +1,32 @@
+@font-face{font-family:Nunito;src:url("@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2") format("woff2");font-weight:200 1000;font-display:swap}
+:root{font-family:Nunito,"PingFang SC","Microsoft YaHei UI","Noto Sans SC",sans-serif;--accent:#327762;--deep:#205646;--mint:#e6f2ea;--ink:#243b36;--muted:#71827c;--faint:#94a09a;--line:#e6ebe7;--paper:#fbfcfa;--light:#f3f6f3;--red:#ad4d4f;--ring:0 0 0 3px #45896f1c;font-size:14px;color:var(--ink);font-synthesis:none;-webkit-font-smoothing:antialiased;user-select:none}
+*{box-sizing:border-box}
+html,body,#app{height:100%;width:100%;margin:0;overflow:hidden}
+body{background:transparent}
+.transparent,.transparent body,.transparent #app{background:transparent}
+h1,h2,h3,h4,p,ul,ol{margin:0;font-weight:inherit}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;white-space:nowrap;transition:color .16s,background-color .16s,border-color .16s,transform .16s,box-shadow .16s}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid #439778;outline-offset:3px}
+button:not(:disabled):active{transform:translateY(1px)}
+svg{display:block;flex-shrink:0;stroke-width:1.8}
+button,input,select,textarea,.no-drag{-webkit-app-region:no-drag}
+input,textarea{user-select:text}
+input[type=range]{cursor:pointer;accent-color:var(--accent);height:6px;border-radius:8px;margin:0}
+img{pointer-events:none;-webkit-user-drag:none}
+::-webkit-scrollbar{height:6px;width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#627a7033;border-radius:5px}
+::-webkit-scrollbar-thumb:hover{background:#627a7077}
+::selection{background:#c7ebd8;color:#20473b}
+.model-stage{position:relative;width:100%;height:100%;overflow:hidden;isolation:isolate}
+.stage-layer{position:absolute;inset:0;opacity:1;transition:opacity .22s ease;pointer-events:none}
+.stage-layer.pending{opacity:0}
+.stage-layer canvas{display:block;width:100%;height:100%}
+.stage-spin{position:absolute;right:14px;bottom:17px}
+.spinner{display:inline-block;width:18px;height:18px;border:2px solid #9eb8a6;border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+.stage-warning{position:absolute;left:15px;right:15px;top:42%;max-height:50%;overflow:auto;text-align:center;background:#fffdf8f5;color:var(--red);padding:14px 18px;border-radius:16px;font-size:13px;line-height:1.7}
+.stage-warning button{margin-left:10px;text-decoration:underline}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){*,*:after,*:before{animation-duration:.01ms!important;transition:none!important}}

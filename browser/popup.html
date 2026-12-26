@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="popup.css"><script defer src="copy.js"></script><script defer src="policy.js"></script><script defer src="popup.js"></script>
+</head>
+<body>
+<header>
+  <img src="brand.svg" width="36" height="36" alt="">
+  <div class="brand"><h1 data-i="name"></h1><p id="domain" dir="auto"></p></div>
+  <button id="status" class="badge" data-label="check"><i></i><span></span></button>
+</header>
+<main>
+  <section class="clip">
+    <div class="tabs" role="group" id="tabs">
+      <button data-mode="smart" data-i="smart"></button><button data-mode="viewport" data-i="viewport"></button><button data-mode="article" data-i="article"></button>
+    </div>
+    <div class="line info">
+      <b id="kind"></b><span id="count"></span><span class="fill"></span>
+      <button id="clear" class="icon" data-label="clear"><svg viewBox="0 0 24 24"><path d="M4 7h16m-11 0V4h6v3m-9 0 1 13h10l1-13M10 10v7m4-7v7"/></svg></button>
+      <button class="icon" id="reread" data-label="retry"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-1.5 5M20 5v6h-6"/></svg></button>
+    </div>
+    <textarea id="text" spellcheck="false" maxlength="20000" data-label="preview" dir="auto"></textarea>
+    <div class="line filters" id="filters" hidden>
+      <span class="fill" data-i="blurb"></span>
+      <button data-field="introField" data-i="clipIntro"></button>
+      <button data-field="subtitle" data-i="clipSub"></button>
+      <button data-field="comments" data-i="clipComments"></button>
+    </div>
+    <p class="note" id="tip"></p>
+    <form id="form">
+      <input type="text" id="question" autocomplete="off" spellcheck="false" maxlength="2000" data-label="question">
+      <div class="actions">
+        <button id="draft" type="button" data-i="draft" data-label="draftHint"></button>
+        <button id="react" type="button" data-i="localReact" class="primary"></button>
+        <button id="ask" data-i="send" class="primary" type="submit"></button>
+      </div>
+    </form>
+    <p id="notice" role="status" aria-live="polite"></p>
+  </section>
+  <section class="companion">
+    <div class="line"><h2><svg viewBox="0 0 24 24"><path d="M3 6q4-2 9 1 5-3 9-1v13q-4-2-9 1-5-3-9-1zM12 7v13"/></svg><span data-i="nav"></span></h2>
+      <button class="compact" id="permission"></button>
+    </div>
+    <p class="note" id="reason"></p>
+    <div id="cloudBlock" hidden>
+      <div class="line"><label for="cloud" data-i="siteAi"></label><input id="cloud" type="checkbox" role="switch"></div>
+      <p class="note" id="cloudTip"></p>
+      <div id="commentBlock" hidden>
+        <div class="line"><label for="autoComments" data-i="autoComments"></label><input id="autoComments" type="checkbox" role="switch"></div>
+        <p class="note" data-i="commentTip"></p>
+      </div>
+    </div>
+    <details id="management">
+      <summary><span data-i="sites"></span><small id="total"></small></summary>
+      <div id="list"></div>
+      <p class="note" data-i="manage"></p>
+    </details>
+  </section>
+  <footer data-i="privacyShort" data-label="neverSend"></footer>
+</main>
+<dialog id="confirm">
+  <h2 data-i="siteAi"></h2><p id="confirmText"></p>
+  <div class="actions"><button id="cancel" data-i="cancel" autofocus></button><button class="primary" id="agree" data-i="aiConfirm"></button></div>
+</dialog>
+</body>
+</html>

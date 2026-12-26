@@ -1,0 +1,113 @@
+{
+  "name": "suzu-desktop",
+  "productName": "Suzu",
+  "version": "0.2.0",
+  "private": true,
+  "description": "铃音 · 可换装的 Live2D 桌面伙伴",
+  "main": "electron/main.cjs",
+  "author": "Suzu",
+  "scripts": {
+    "start": "npm run build && electron .",
+    "dev": "npm run start",
+    "build": "npm run build:browser && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "node --test tests/*.test.cjs",
+    "smoke": "node scripts/smoke.cjs",
+    "check": "npm run typecheck && npm run build && npm run test && npm run smoke",
+    "pack:mac": "npm run build && electron-builder --mac dir --arm64",
+    "pack:win": "npm run build && electron-builder --win dir --x64",
+    "dist": "node scripts/release.cjs",
+    "test:models": "node --test tests/library.local.cjs tests/live.webgl.cjs tests/live.local.cjs",
+    "test:motions": "node scripts/motions.cjs",
+    "preview": "npm run build && node scripts/preview.cjs",
+    "smoke:mac": "node scripts/mac-smoke.cjs",
+    "dist:verify": "node scripts/release.cjs --verify-only",
+    "build:browser": "node scripts/browser.cjs",
+    "build:native": "node scripts/browser.cjs --all",
+    "test:browser": "node scripts/browser-smoke.cjs"
+  },
+  "dependencies": {
+    "yauzl": "3.4.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/nunito": "6.0.0",
+    "@jannchie/pixi-live2d-display": "1.4.0",
+    "@lucide/vue": "1.96.0",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "6.1.2",
+    "defuddle": "0.19.13",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "lucide-static": "1.96.0",
+    "pixi.js": "8.24.0",
+    "playwright": "1.66.1",
+    "sharp": "^0.34.5",
+    "typescript": "^5.9.3",
+    "vite": "8.4.6",
+    "vue": "3.5.48",
+    "vue-tsc": "3.4.4"
+  },
+  "build": {
+    "appId": "local.suzu.desktop",
+    "asar": true,
+    "files": [
+      "dist/**",
+      "electron/**",
+      "resources/**",
+      "!resources/private/**"
+    ],
+    "directories": {
+      "output": "build"
+    },
+    "mac": {
+      "category": "public.app-category.lifestyle",
+      "icon": "resources/icon.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSScreenCaptureUsageDescription": "截图仅在本地预览，点击发送后才会传给所选模型，不会保存原图。"
+      },
+      "extraResources": [
+        {
+          "from": "integrations",
+          "to": "integrations",
+          "filter": [
+            "suzu-reader"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "icon": "resources/icon.ico",
+      "signAndEditExecutable": false,
+      "extraResources": [
+        {
+          "from": "integrations",
+          "to": "integrations",
+          "filter": [
+            "suzu-reader.exe"
+          ]
+        }
+      ]
+    },
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "runtime",
+        "filter": [
+          "live2d.min.js",
+          "live2dcubismcore.min.js"
+        ]
+      },
+      {
+        "from": "integrations",
+        "to": "integrations",
+        "filter": [
+          "Suzu-Browser/**",
+          "Go-LICENSE.txt"
+        ]
+      }
+    ],
+    "npmRebuild": false
+  }
+}
