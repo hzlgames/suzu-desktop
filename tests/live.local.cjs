@@ -41,6 +41,42 @@ async function checkEyes(name, png) {
   assert.ok(gold > 8 && blue > 8, name + ' missing iris color ' + [gold, blue])
 }
 
+async function checkDyes(page, name, fullBody) {
+  const regions = ['main', 'secondary', 'accent', 'head']
+  if (fullBody) regions.push('socks', 'shoes')
+  const samples = await page.evaluate(() => {
+    const canvas = document.querySelector('main canvas')
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    const {width, height} = canvas
+    const pixels = new Uint8Array(width * height * 4)
+    function green(dyes) {
+      stage.apply({...look, dyes})
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      let count = 0, top = 1, bottom = 0
+      for (let p = 0; p < pixels.length; p += 4) {
+        if (pixels[p + 1] <= Math.max(pixels[p], pixels[p + 2]) + 55) continue
+        const y = 1 - Math.floor(p / (4 * width)) / height
+        count++
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+      return {count, top, bottom}
+    }
+    const result = {}
+    for (const key of Object.keys(stage.dyePalette())) result[key] = green({[key]: '#00FF00'})
+    return {result, restored: green({}).count}
+  })
+  assert.deepEqual(Object.keys(samples.result).sort(), regions.sort(), name)
+  for (const [key, area] of Object.entries(samples.result)) {
+    assert.ok(area.count > 30, name + ' empty dye region ' + key)
+    if (key === 'head') assert.ok(area.bottom < .28, name + ' head dye escaped onto clothing')
+    else if (key === 'shoes') assert.ok(area.top > .82, name + ' shoe dye escaped onto legs')
+    else if (key === 'socks') assert.ok(area.top > .48 && area.bottom < .95, name + ' sock coverage')
+    else assert.ok(area.top > .15, name + ' clothing dye escaped onto face or hair')
+  }
+  assert.equal(samples.restored, 0)
+}
+
 test('renders local Cubism 2.1 and modern costumes repeatedly in one JS realm',
   {timeout: 240000}, async t => {
   const cache = await fs.mkdtemp(path.join(os.tmpdir(), 'suzu-render-'))
@@ -129,6 +165,8 @@ test('renders local Cubism 2.1 and modern costumes repeatedly in one JS realm',
     }
     assert.match(png, /^data:image\/png;base64,/)
     if ([modern, legacy, guitar].includes(name)) await checkEyes(name, pngBytes(png))
+    if (name === '038_live_event_287_ssr') await checkDyes(page, name, false)
+    if (name === 'adv_live2d_rana_003_halloween_01') await checkDyes(page, name, true)
     if (preview && first) {
       const file = path.join(preview, name.replace(/[^a-z0-9._-]/gi, '_'))
       await fs.writeFile(file + '.png', pngBytes(png))

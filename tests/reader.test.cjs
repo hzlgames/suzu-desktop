@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const path=require('node:path')
@@ -14,7 +15,7 @@ const {createChat}=require('../electron/chat.cjs')
 const {ambientMessages,unpack}=require('../electron/dialogue.cjs')
 const {fixture}=require('./http-fixture.cjs')
 const copy=require('../resources/reader.json'),spec=require('../resources/bridge.json')
-const {topics,ambientRana}=require('../resources/personas/browse.json')
+const {topics,ambientRana}=require('../scripts/sample-browse.cjs')
 const ui=require('../resources/ui.json')
 const manifest=require('../browser/manifest.json')
 require('../browser/policy.js')
@@ -84,7 +85,7 @@ test('custom roles use their own notes without inheriting Rana examples or voice
 test('Rana shares examples across text, vision and chat, but preserves invitation and memory boundaries',()=>{
   const {messagesFor}=require('../electron/dialogue.cjs')
   const {prompt,examples}=require('../resources/personas/rana.json')
-  const browse=require('../resources/personas/browse.json')
+  const browse=require('../scripts/sample-browse.cjs')
   const role={id:'rana',prompt,notes:[],looks:[]}
   const all=JSON.stringify(examples)
   const auto=ambientMessages(role,'body',true,{focus:'article'})
@@ -142,7 +143,11 @@ test('local companion obeys pause, quiet, visibility, per-role isolation, cooldo
   assert.equal(r.events.filter(e=>e[0]==='companion').length,2)
   r.store.update('role.add',{name:'test'})
   r.reader.sync();r.advance(200)
-  assert.equal((await r.ambient('guitar')).code,'roleHint')
+  assert.equal((await r.ambient('guitar')).code,'reacted')
+  const reply=r.events.filter(e=>e[0]==='companion').at(-1)[1]
+  assert.equal(reply.owner,r.store.role.id)
+  assert.match(reply.text,/吉他/)
+  assert(!require('../scripts/sample-browse.cjs').topics.find(t=>t.id==='guitar').lines.some(l=>l.text===reply.text))
   assert(!r.store.history('rana').length)
   assert.equal((await r.reader.handle({type:'draft',excerpt:'x'})).code,'offline')
   await assert.rejects(r.config('cloud',true),/OFFLINE/)
@@ -611,7 +616,7 @@ test('both automatic and invited web replies send the current excerpt and one fr
     assert.equal((await r.reader.handle({type:'deliver',...r.meta,id})).code,'reacted')
     const request=r.api.requests.at(-1).body.messages
     assert.equal(request.length,2)
-    assert(request[0].content.includes(require('../resources/personas/browse.json').webVision))
+    assert(request[0].content.includes(require('../scripts/sample-browse.cjs').webVision))
     assert.deepEqual(request[1].content,[
       {type:'text',text:JSON.stringify({excerpt,application:'Chrome'})},
       {type:'image_url',image_url:{url:'data:image/jpeg;base64,'+r.jpeg.toString('base64')}}

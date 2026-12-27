@@ -46,9 +46,7 @@ function collect() {
   }
 
   // Keep upstream notices that a minifier may strip from the framework.
-  // The two runtime scripts themselves are copied intact by electron-builder.
   const display = path.join(modules, '@jannchie/pixi-live2d-display/dist/cubism4.es.js')
-  const core = path.join(root, 'runtime/live2dcubismcore.min.js')
   function header(filename, marker) {
     const blocks = fs.readFileSync(filename, 'utf8').match(/\/\*\*[\s\S]*?\*\//g) || []
     const match = blocks.find(block => block.includes(marker))
@@ -56,10 +54,6 @@ function collect() {
     return Buffer.from(match)
   }
   add('Live2D Cubism Framework', null, null, path.basename(display), header(display, 'live2d-open-software-license-agreement'))
-  if (fs.existsSync(core)) {
-    assert(fs.lstatSync(core).isFile())
-    add('Live2D Cubism Core', null, null, path.basename(core), header(core, 'live2d-proprietary-software-license-agreement'))
-  }
 
   const blocks = []
   for (const item of items) {

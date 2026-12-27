@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {computed,onMounted,ref} from 'vue'
-import {MessageCircle,Shirt,Boxes,Settings2,BookHeart,Cable,Eye,EyeOff,Minus,Square,X,CheckCircle2,AlertCircle,FolderInput,BookOpenText,Palette} from '@lucide/vue'
-import {t,navigate,showNew,showPicker,page,state,notice,isError,signal,perform,importFeedback,canChange,type Page} from './store'
+import {ChevronsUpDown,MessageCircle,Shirt,Boxes,Settings2,BookHeart,Cable,Eye,EyeOff,Minus,Square,X,CheckCircle2,AlertCircle,FolderInput,BookOpenText,Palette} from '@lucide/vue'
+import {t,navigate,showNew,showPicker,page,role,state,notice,isError,signal,perform,canChange,type Page} from './store'
+import {reviewImport,review} from './catalog'
+import TransferDialog from './TransferDialog.vue'
 import {initPictures} from './preview'
 import Showcase from './Showcase.vue'
 import RolePicker from './RolePicker.vue'
@@ -38,12 +40,14 @@ async function drop(e:DragEvent){
   dragging.value=false;depth=0
   if(!e.dataTransfer?.files.length || !canChange())return
   const files=Array.from(e.dataTransfer.files)
+  if(review.value.length)return
   navigate('library')
-  await perform('drop',async()=>{
+  const scan=await perform('drop',async()=>{
     const result=await window.suzu.drop(files)
     if(!result.ok)throw Error(result.error)
-    importFeedback(result.data)
+    return result.data
   })
+  if(scan)await reviewImport(scan)
 }
 function shortcut(e:KeyboardEvent){
   if(e.key==='Escape'){
@@ -75,7 +79,7 @@ onMounted(()=>{
     <button :title="t.nav.close" @click="signal('close')"><X :size="15"/></button>
   </div>
   <nav class="rail">
-    <button class="brand" @click="showPicker=true" :title="t.nav.switcher"><img :src="brand"><span>Suzu</span></button>
+    <button class="brand" @click="showPicker=true" :title="t.nav.switcher+' · '+role.name" :aria-label="t.nav.switcher+' · '+role.name"><img :src="brand"><span>切换角色<ChevronsUpDown :size="12"/></span></button>
     <template v-for="(tab,index) in items" :key="tab.id">
       <div class="rail-cut" v-if="index===3"></div>
       <div class="fill" v-if="tab.id==='settings'"></div>
@@ -96,13 +100,14 @@ onMounted(()=>{
     <Wardrobe v-if="page==='wardrobe'"/>
     <LibraryView v-if="page==='library'"/>
     <ProfileView v-if="page==='persona'"/>
-    <ConnectionView v-if="page==='connect'"/>
+    <ConnectionView v-if="page==='connect'" :key="state.current"/>
     <VoiceView v-if="page==='voice'" :key="state.current"/>
     <ReaderView v-if="page==='reader'"/>
     <ThemeView v-if="page==='theme'"/>
     <SettingsView v-if="page==='settings'"/>
   </div>
   <RolePicker/>
+  <TransferDialog/>
   <div class="shade" v-if="dragging" style="pointer-events:none"><div class="dialog" style="align-items:center"><FolderInput :size="28"/>{{t.extra.drop}}</div></div>
   <Transition name="fade"><button v-if="notice" class="toast" :class="{error:isError}" role="status" @click="notice=''"><AlertCircle v-if="isError"/><CheckCircle2 v-else/>{{notice}}</button></Transition>
  </main>

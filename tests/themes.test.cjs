@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {DatabaseSync}=require('node:sqlite')
@@ -135,8 +136,6 @@ test('preview and pet state are transient, saved palettes and assignments are in
   const pet=colors.display(db.state,null,null,true)
   assert.deepEqual(Object.keys(pet),['vars'])
   assert.equal(pet.vars['--pet-opacity'],'87%')
-  assert(!db.exportRole().includes('theme'))
-  assert(!db.exportRole().includes(shade.primary))
   run(db,'forget',{id:saved.id})
   assert.deepEqual(current(db),shade)
   assert.deepEqual(db.state.themes.saved,[])

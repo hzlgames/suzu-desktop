@@ -1,4 +1,5 @@
 'use strict'
+const {collectionOf}=require('./collections.cjs')
 const fs=require('node:fs')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
@@ -8,7 +9,19 @@ const ui=require('../resources/reader.json')
 const {createObserver}=require('./observe.cjs')
 const {different}=require('./screen.cjs')
 const {createInterest}=require('./interest.cjs')
+const {banks}=require('./personas.cjs')
 const {createSmallTalk}=require('./smalltalk.cjs')
+const localComments={
+  mygo:['乐队里每个人喜欢的段落，会不会都不一样？','バンドの中でも、好きなところはみんな違うのかな？'],
+  matcha:['你喜欢抹茶偏苦一点，还是偏甜一点？','抹茶は苦めが好き？ それとも甘め？'],
+  guitar:['如果会弹吉他，你最想先学哪一首？','ギターが弾けたら、最初に何を弾きたい？'],
+  practice:['练习的时候，最难的好像总是开头那几分钟。','練習って、最初の何分かが一番大変かも。'],
+  live:['现场的话，你喜欢站前排吗？','ライブなら、前の方が好き？'],
+  cat:['你会给路上遇到的猫起名字吗？','道で会った猫に、名前をつけたりする？'],
+  art:['如果只能留一种颜色，你会挑哪一种？','一色だけ残すなら、何色にする？'],
+  rain:['说到下雨，我喜欢雨点敲在窗子上的声音。','雨といえば、窓に当たる音が好き。'],
+  night:['夜里好像更容易专心。','夜の方が集中できる気がする。']
+}
 const intervals=[1,3,5,10,20]
 const spreads=[0,10,25,40]
 const defaults={enabled:false,ambient:true,minutes:3,spread:25,grant:'',provider:'',publicWeb:false,relaxed:false,locked:false,screenProvider:'',excluded:[]}
@@ -47,7 +60,12 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
   let inspectText='',inspectUntil=0,forgetTimer,started=0,latency=0,reconsider=0
   let invitation,candidate,clock,lastPoint=-1
   const interest=createInterest({now,tempo:rhythmRandom,draw:chanceRandom})
-  const smallTalk=createSmallTalk(smallTalkRandom)
+  const pools=new Map()
+  function smallTalk(recent){
+    const key=collectionOf(store.role)
+    if(!pools.has(key))pools.set(key,createSmallTalk(smallTalkRandom,key))
+    return pools.get(key)(recent)
+  }
   const attempts=[]
   let inspectImage,lastPicture,lastReply='',lastRead=0,suspended=false,lastWeb=null
   function remember(excerpt,picture){
@@ -87,9 +105,9 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
     attempts.length=0
     phase='waiting';detail=failure=''
   }
-  const sessionKey=()=>digest(JSON.stringify([store.state.ai.preset,store.state.ai.base,store.state.ai.model]))
+  const sessionKey=()=>digest(JSON.stringify([store.state.ai.preset,store.state.ai.base,store.state.ai.model,...(store.aiScope==='role'?[store.role.id]:[])]))
   const characterKey=()=>digest(JSON.stringify([store.role.id,store.role.prompt,store.role.notes,sessionKey(),
-    store.state.ai.thinking,store.state.ai.json,store.state.desktop.bilingual,store.state.desktop.japaneseOnly,
+    store.state.ai.thinking,store.state.ai.output,store.state.desktop.bilingual,store.state.desktop.japaneseOnly,
     store.role.voice?.enabled,store.role.voice?.companion,store.role.voice?.language,store.role.voice?.mode]))
   let context=characterKey()
   const bridge=bridgeFactory({data,root,home,testRoot,handle})
@@ -207,7 +225,7 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
   function status(token,browser){
     const requested=matches(token,browser)
     const ai=aiReady(),why=token && !requested?'cancelled':reason(requested)
-    return {...ok(),ai,model:ai?store.state.ai.model:'',revision,rana:store.role.id==='rana',
+    return {...ok(),ai,model:ai?store.state.ai.model:'',revision,localTopics:true,rana:collectionOf(store.role)==='rana',
       grant:ai && state.provider===sessionKey()?state.grant:'',publicWeb:!!state.grant && state.publicWeb,reason:why,
       locked:state.locked,screen:enabledScreen()&&!state.locked,relaxed:state.relaxed,webPhotos:webPhotos(),lastWeb,phase,detail,eventAt,minutes:state.minutes,
       interest:track(),invited:!!(invitation || auto?.invited),latency,stats:{...stats},retry:why==='cooling'?until()-now()+500:0}
@@ -257,7 +275,7 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
     update()
     try{
       if(enabledScreen()){
-        const scene=await vision.context(new Set(state.excluded.map(v=>v.id)),false,state.relaxed)
+        const scene=await vision.context(new Set(state.excluded.map(v=>v.id)),false,state.relaxed,true)
         if(!matches(id))return
         if(scene.reason){
           if(scene.reason==='permission')void chat.requestScreen().catch(()=>{})
@@ -266,7 +284,8 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
         if(!scene.browser){
           const picture=await observer.forDesktop(scene,id)
           if(!matches(id))return
-          if(!picture)return endInvite(ui.screenState[observer.status().phase]||ui.lookUnavailable)
+          if(!picture)return endInvite(ui.lookUnavailable)
+          if(picture.reason)return endInvite(picture.reason==='self'?ui.lookChanged:ui.screenState[picture.reason]||ui.lookUnavailable)
           const answer=ambient({id,revision,invited:true,excerpt:ui.screenSource+'  '+picture.name,kind:'screen'},picture,true)
           if(!answer.ok && matches(id))endInvite(ui.lookUnavailable)
           return
@@ -405,12 +424,15 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
   }
   const repeated=text=>lines.has(fingerprint(text))
   function local(text,automatic=false,invited=false){
-    if(store.role.id!=='rana')return fail('roleHint')
     const topic=matchTopic(text)
     if(!topic)return ok('silent')
     const tag='topic:'+topic.id
     if(automatic && !invited && now()-(recent.get(tag)??-Infinity)<480000)return ok('silent')
-    const options=topic.lines.filter(v=>v!==lastLine && (!automatic || invited || !repeated(v.text)))
+    const pair=localComments[topic.id]
+    const key=collectionOf(store.role), bank=banks[key]
+    const local=bank?.stock[bank.persona.topics?.[topic.id]]
+    const choices=bank?.observations[topic.id]||local|| (pair?[{text:pair[0],ja:pair[1]}]:[])
+    const options=choices.filter(v=>v!==lastLine && (!automatic || invited || !repeated(v.text)))
     if(!options.length)return ok('silent')
     lastLine=options[Math.floor(Math.random()*options.length)]
     const result=respond({...lastLine,emotion:topic.emotion,gesture:topic.gesture},automatic)
@@ -437,14 +459,14 @@ function createReader({store,chat,data,root,home,testRoot,notify,available,attac
       // Offline lines are only for an unavailable provider. They must never
       // be substituted for the model's own small talk on a quiet scene.
       const unavailable=['AUTH','ARK_ACCESS','RATE','HTTP','NO_KEY','KEY_RECOVER','KEY_WAIT','LOCKED','TIMEOUT','NET'].includes(error)
-      const fallback=unavailable && store.role.id==='rana'?respond(smallTalk(repeated)):ok('silent')
+      const fallback=unavailable && collectionOf(store.role)?respond(smallTalk(repeated)):ok('silent')
       if(fallback.code!=='reacted'){recent.delete(signature);previous=lastPicture=undefined;reconsider=0}
       if(job.invited && fallback.code!=='reacted')notify('readerError',state.locked?ui.keyPaused:ui.lookFailed)
       report(fallback.code==='reacted'?'fallback':'error',error)
       return fallback
     }
     failures=backoff=0
-    if(!value?.text?.trim() || (store.role.id!=='rana' && !job.invited && repeated(value.text))){
+    if(!value?.text?.trim() || (!collectionOf(store.role) && !job.invited && repeated(value.text))){
       interest.settle(false)
       if(job.invited)notify('readerError',ui.lookQuiet)
       report('silent');return ok('silent')

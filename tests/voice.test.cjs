@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const test=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
@@ -6,7 +7,8 @@ const {once}=require('node:events')
 const {createServer}=require('node:http')
 const {openStore}=require('../electron/data.cjs')
 const {config,request,normalizeAuth}=require('../electron/speech-api.cjs')
-const {createVoice,filename,lines,chunks}=require('../electron/voice.cjs')
+const lines=require('../electron/personas.cjs').banks.rana.pairs
+const {createVoice,filename,chunks}=require('../electron/voice.cjs')
 const ui=require('../resources/ui.json')
 const jp=require('../resources/personas/rana.ja.json').lines
 const wav=Buffer.alloc(600)
@@ -38,7 +40,8 @@ async function server(t){
 }
 function context(t,send,installed=true){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'suzu-play-'))
-  if(installed)for(const ja of [fixed,jp.idle[0]])fs.writeFileSync(path.join(dir,filename(ja)),wav)
+  fs.mkdirSync(path.join(dir,'rana'))
+  if(installed)for(const ja of [fixed,jp.idle[0]])fs.writeFileSync(path.join(dir,'rana',filename(ja)),wav)
   const store=openStore(path.join(dir,'test.sqlite'),ui)
   const safeStorage={isAsyncEncryptionAvailable:async()=>true,
     encryptStringAsync:async(s,id)=>Buffer.from(JSON.stringify([s,id])).reverse(),
@@ -47,7 +50,9 @@ function context(t,send,installed=true){
       assert.equal(id,actual)
       return {result}
     }}
-  const voice=createVoice({store,safeStorage,send,packDir:dir})
+  const packs=require('./local-packs.cjs')(dir)
+  if(installed)packs.attach(store)
+  const voice=createVoice({store,safeStorage,send,packs})
   const configure=(cfg,more)=>voice.configure({owner:store.role.id,config:{...voice.view(false),...cfg},...more})
   const play=(v,part=0)=>voice.audio({...v,revision:voice.view(true).revision,part})
   t.after(()=>{voice.clear();store.close();fs.rmSync(dir,{recursive:true,force:true})})
@@ -82,7 +87,7 @@ test('pack precedes network, idle counts as companion, live mode skips pack and 
 test('missing line and missing service fall back without submitting arbitrary renderer text',async t=>{
   let count=0
   const {voice,configure,play,dir}=context(t,async()=>{count++;throw Error('offline')})
-  fs.unlinkSync(path.join(dir,filename(fixed)))
+  fs.unlinkSync(path.join(dir,'rana',filename(fixed)))
   await assert.rejects(play({...line,ja:'未授权文字'}),/CANCEL/)
   await assert.rejects(play(reply),/CANCEL/)
   assert.equal(count,0)
@@ -102,9 +107,8 @@ test('voice permissions and credentials bound to owner, provider and endpoint; h
   await assert.rejects(configure({endpoint}),/确认/)
   await configure({endpoint,remote:true,mode:'live',provider:'custom'},{key:'qa-test-token',headers:'X-Test: hidden'})
   assert.equal(voice.view(false).hasKey,true)
-  assert(!JSON.stringify([voice.view(false),store.state,voice.view(true),store.exportRole()]).includes('qa-test-token'))
+  assert(!JSON.stringify([voice.view(false),store.state,voice.view(true)]).includes('qa-test-token'))
   assert(!JSON.stringify(voice.view(true)).includes(endpoint))
-  assert(!store.exportRole().includes(endpoint))
   await play(line)
   assert.equal(keys[0].key,'qa-test-token')
   await configure({endpoint:endpoint+'-other'})

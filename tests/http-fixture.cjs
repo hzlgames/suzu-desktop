@@ -39,7 +39,7 @@ async function fixture(){
       return
     }
     res.writeHead(200,{'Content-Type':'application/json'})
-    res.end(JSON.stringify({choices:[{message:{content:body.stream?JSON.stringify(response):'OK'}}]}))
+    res.end(JSON.stringify({choices:[{message:{content:body.stream?JSON.stringify(response):body.response_format?JSON.stringify({text:'OK'}):'OK'}}]}))
   })
   server.listen(0,'127.0.0.1')
   await once(server,'listening')

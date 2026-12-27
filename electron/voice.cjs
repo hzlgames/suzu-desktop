@@ -1,18 +1,13 @@
 'use strict'
-const fs=require('node:fs')
-const path=require('node:path')
 const {createHash}=require('node:crypto')
-const {assert,personas}=require('./data.cjs')
+const {assert}=require('./data.cjs')
 const {config,request,format,normalizeAuth}=require('./speech-api.cjs')
-const japanese=require('../resources/personas/rana.ja.json').lines
-const asides=require('../resources/personas/rana.smalltalk.json')
+const {createSystemSpeech}=require('./system-speech.cjs')
+const {interactionLines}=require('./lines.cjs')
+const {banks}=require('./personas.cjs')
+const {collectionOf}=require('./collections.cjs')
 const digest=v=>createHash('sha256').update(v).digest('hex')
 const binding=(cfg,owner)=>'speech:'+owner+':'+cfg.provider+':'+cfg.endpoint
-const lines=new Map()
-for(const [key,items] of Object.entries(japanese)){
-  items.forEach((ja,i)=>lines.set(ja,personas.rana.lines[key][i]))
-}
-for(const {ja,text} of Object.values(asides).flat())lines.set(ja,text)
 const filename=ja=>digest(ja)+'.wav'
 
 function chunks(text,language){
@@ -31,11 +26,25 @@ function chunks(text,language){
   return result.filter(s=>/[\p{L}\p{N}]/u.test(s))
 }
 
-function createVoice({store,safeStorage,packDir,send=request}){
-  const clips=new Set([...lines.keys()].filter(ja=>fs.existsSync(path.join(packDir,filename(ja)))))
+function createVoice({store,safeStorage,packs,send=request,system=createSystemSpeech()}){
+  const bound=()=>store.role.pack && packs?.info(store.role.pack)
+  const bankKey=()=>collectionOf(store.role)
   const jobs=new Map(),cache=new Map()
   let usage=0,revision=0,last,saving=false
-  const current=()=>config(store.role.voice,store.role.id,clips.size>0)
+  function current(){
+    const {voice}=store.role,key=bankKey()
+    const installed=!!bound()
+    // A voice belongs to an explicit collection, never to a display name.
+    // A stale service selection from another collection must stay silent.
+    // Importing an archive is never consent to contact a speech server.
+    if(!voice && installed)return config({enabled:true,mode:'pack',provider:key?'suzu':'system',language:'ja'},key)
+    if(!voice || (!installed && voice.mode==='pack') || (!key && voice.provider==='suzu') ||
+       (voice?.provider==='suzu' && voice.character && voice.character!==key)){
+      return config({provider:'system',enabled:false,language:'zh',mode:'live',style:'neutral',
+        volume:voice?.volume,speed:voice?.speed,lips:voice?.lips},key)
+    }
+    return config(voice,key,installed)
+  }
   function wantsJa(channel){
     const v=current()
     return store.state.desktop.bilingual || store.state.desktop.japaneseOnly ||
@@ -45,7 +54,12 @@ function createVoice({store,safeStorage,packDir,send=request}){
     const cfg=current()
     const {enabled,interaction,reply,companion,volume,lips,language,mode}=cfg
     if(pet)return {enabled,interaction,reply,companion,volume,lips,language,mode,revision}
-    return {...cfg,revision,hasKey:store.hasKey(binding(cfg,store.role.id)),count:store.role.id==='rana'?clips.size:0}
+    const owner=store.role.id
+    const presets={...store.voicePresets}
+    const key=bankKey(),bank=banks[key],info=bound()
+    if(!key || (presets.suzu?.character && presets.suzu.character!==key))delete presets.suzu
+    return {...cfg,revision,presets,hasKey:cfg.provider!=='system' && store.hasKey(binding(cfg,owner)),
+      bank:key,bankName:bank?.persona.name||'',bankStyle:bank?.style||'neutral',count:info?.count||0,packName:info?.name||''}
   }
   function cancel(name){
     jobs.get(name)?.abort()
@@ -72,16 +86,19 @@ function createVoice({store,safeStorage,packDir,send=request}){
     return payload.forget?normalizeAuth():normalizeAuth(payload.key??previous.key,payload.headers??previous.headers)
   }
   async function configure(payload){
-    const owner=store.role.id
+    const owner=store.role.id,stamp=revision
     assert(payload.owner===owner && !saving,'BUSY')
-    const cfg=config(payload.config,owner)
-    assert(cfg.language!=='zh'||cfg.provider!=='suzu'||!cfg.enabled,'本机乐奈服务只支持日语，中文请使用自定义服务。')
-    assert(cfg.mode!=='pack'||(cfg.language==='ja' && owner==='rana' && clips.size>0)||!cfg.enabled,'当前角色或语言没有固定语音包。')
+    const cfg=config(payload.config,bankKey())
+    assert(cfg.language!=='zh'||cfg.provider!=='suzu'||!cfg.enabled,'Suzu 语音服务只支持日语，中文请使用系统音色或自定义服务。')
+    assert(cfg.mode!=='pack'||(cfg.language==='ja' && bound()?.count)||!cfg.enabled,'当前角色或语言没有固定语音包。')
     const id=binding(cfg,owner)
     saving=true
     try{
       let sealed
-      if(payload.forget)sealed=null
+      if(cfg.provider==='system'){
+        assert(!payload.key && !payload.headers,'系统音色无需填写凭据。')
+        if(cfg.mode!=='pack' && cfg.enabled)await system.select(cfg)
+      }else if(payload.forget)sealed=null
       else if(payload.key!==undefined || payload.headers!==undefined){
         const auth=await secret(cfg,owner,payload)
         assert(auth.key || auth.headers,'EMPTY')
@@ -90,8 +107,8 @@ function createVoice({store,safeStorage,packDir,send=request}){
           sealed=await safeStorage.encryptStringAsync(JSON.stringify(auth),id)
         }catch{throw Error('LOCKED')}
       }
-      assert(store.role.id===owner)
-      store.configureVoice(cfg,id,sealed)
+      assert(store.role.id===owner && revision===stamp,'CANCEL')
+      store.configureVoice(cfg,id,sealed,owner)
       clear()
     }finally{saving=false}
   }
@@ -118,22 +135,34 @@ function createVoice({store,safeStorage,packDir,send=request}){
     }
   }
   async function pack(cfg,ja){
-    if(store.role.id!=='rana'||cfg.language!=='ja'||!clips.has(ja))return null
+    const id=store.role.pack
+    if(!id || cfg.language!=='ja')return null
     try{
-      const bytes=await fs.promises.readFile(path.join(packDir,filename(ja)))
+      const bytes=await packs.audio(id,ja)
+      if(!bytes || store.role.pack!==id)return null
       return {bytes,type:format(bytes),source:'pack',rate:cfg.speed,more:false}
     }catch{return null}
+  }
+  async function synthesize(cfg,owner,text,emotion,signal,payload){
+    signal.throwIfAborted()
+    assert(store.role.id===owner,'CANCEL')
+    if(cfg.provider==='system')return system.audio(cfg,text,signal)
+    const auth=await secret(cfg,owner,payload)
+    signal.throwIfAborted()
+    assert(store.role.id===owner,'CANCEL')
+    return send(cfg,text,emotion,auth,signal)
   }
   async function audio({owner,channel,text,ja,part=0,revision:stamp}){
     const cfg=current()
     assert(stamp===revision && owner===store.role.id && cfg.enabled && cfg.volume &&
       ['interaction','reply','companion'].includes(channel) && cfg[channel],'CANCEL')
-    const fixed=owner==='rana' && lines.has(ja) && lines.get(ja)===text
+    const fixed=!!ja && !!store.role.pack && (!banks[bankKey()]?.pairs.has(ja) || banks[bankKey()].pairs.get(ja)===text)
     // Accept only an authored pair or the actual last line emitted by this process.
     // The floating renderer cannot submit arbitrary text to an external reader.
     const announced=last?.channel===channel && last.value.owner===owner && last.value.text===text && last.value.ja===ja
-    const ambientLine=fixed && channel==='companion' && (japanese.idle.includes(ja)||japanese.late.includes(ja))
-    assert(channel==='interaction'?fixed:announced||ambientLine,'CANCEL')
+    const authored=channel!=='reply' && Object.entries(interactionLines(store.role)).some(([event,pairs])=>
+      (channel==='companion')===(event==='idle'||event==='late') && pairs.some(item=>item.text===text && item.ja===(ja??'')))
+    assert(announced || authored,'CANCEL')
     const emotion=announced?last.value.emotion:'neutral'
     const spoken=cfg.language==='ja'?ja:text
     if(!spoken?.trim())return null
@@ -148,10 +177,9 @@ function createVoice({store,safeStorage,packDir,send=request}){
       const key=digest(JSON.stringify([owner,cfg,parts[part],emotion]))
       let data=cache.get(key)
       if(!data){
-        const auth=await secret(cfg,owner)
+        data=await synthesize(cfg,owner,parts[part],emotion,signal)
         signal.throwIfAborted()
-        data=await send(cfg,parts[part],emotion,auth,signal)
-        signal.throwIfAborted()
+        assert(store.role.id===owner && stamp===revision,'CANCEL')
         usage+=data.bytes.length
         while(usage>16*1024*1024 && cache.size){
           const first=cache.keys().next().value
@@ -167,23 +195,25 @@ function createVoice({store,safeStorage,packDir,send=request}){
   async function preview(payload){
     const owner=store.role.id
     assert(owner===payload.owner)
-    const cfg=config(payload.config,owner)
-    if(payload.pack){
-      const clip=await pack(cfg,japanese.greeting[3])
-      assert(clip,'当前角色或语言没有固定语音包。')
-      return clip
-    }
+    const cfg=config({...payload.config,enabled:!payload.pack},bankKey())
     return run('panel',cfg,async signal=>{
-      const auth=await secret(cfg,owner,payload)
-      signal.throwIfAborted()
-      const text=cfg.language==='ja'?'この猫、さっきからずっとこっち見てる。':'这只猫一直在看这边。'
-      return send(cfg,text,'neutral',auth,signal)
+      if(payload.pack){
+        const clip=await pack(cfg)
+        assert(clip && store.role.id===owner,'当前角色或语言没有固定语音包。')
+        return clip
+      }
+      assert(cfg.mode!=='pack','请先切换到实时模式。')
+      assert(cfg.provider!=='suzu' || cfg.language==='ja','Suzu 语音服务只支持日语。')
+      const sample=banks[bankKey()]?.stock.greeting.find(line=>line.ja.length>=10)
+      const text=cfg.language==='ja'?sample?.ja||'こんにちは。今日は何をしようか？':sample?.text||'你好，今天想一起做点什么？'
+      return synthesize(cfg,owner,text,'neutral',signal,payload)
     })
   }
-  function hasKey({endpoint,provider}){
-    try{return store.hasKey(binding(config({endpoint,provider,enabled:false}),store.role.id))}
+  function hasKey({endpoint,provider,owner=store.role.id}){
+    if(owner!==store.role.id || provider==='system')return false
+    try{return store.hasKey(binding(config({endpoint,provider,enabled:false},bankKey()),owner))}
     catch{return false}
   }
-  return {wantsJa,view,announce,cancel,clear,audio,preview,configure,hasKey}
+  return {wantsJa,view,announce,cancel,clear,audio,preview,configure,hasKey,systemVoices:()=>system.list(true)}
 }
-module.exports={createVoice,lines,filename,chunks}
+module.exports={createVoice,filename,chunks}

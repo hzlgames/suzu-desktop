@@ -3,7 +3,7 @@ import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue'
 import {ArrowLeftRight,ChevronDown,ChevronLeft,ChevronRight,Heart,Maximize2,Minimize2,Pause,Play,Shirt,FolderOpen,Type} from '@lucide/vue'
 import {draft,t,showPicker,stageItem,inView,state,role,ready,page,navigate,cycle,signal,listen,reaction,
  save,modelOf,performMotion,type Reply,type Reaction} from './store'
-import {assignStage,detachStage,warn,pausedPreview,inspecting,panelStage,shownItem,closer} from './preview'
+import {assignStage,detachStage,warn,pausedPreview,inspecting,panelStage,shownItem,closer,partPicker} from './preview'
 import ModelStage from './ModelStage.vue'
 const hour=ref(new Date().getHours())
 const clock=window.setInterval(()=>hour.value=new Date().getHours(),60000)
@@ -44,8 +44,13 @@ function pointer(e:PointerEvent){
   }else travel=0
 }
 function interact(e:MouseEvent){
-  if(!hero.value?.element || !panelStage.value || inspecting.value || paused.value)return
+  if(!hero.value?.element || !panelStage.value)return
   const b=hero.value.element.getBoundingClientRect()
+  if(inspecting.value){
+    if(partPicker.value)partPicker.value(panelStage.value.pickParts?.(e.clientX-b.left,e.clientY-b.top)||[])
+    return
+  }
+  if(paused.value)return
   const hit=panelStage.value.hit(e.clientX-b.left,e.clientY-b.top)
   if(!hit)return
   const now=performance.now()
@@ -74,6 +79,8 @@ const stop=listen((kind,v)=>{
   }
 })
 watch(panelStage,stage=>{if(stage && fired){stage.react(...reaction(fired));fired=''}})
+// A previous rig may still be visible while the next model is loading.
+watch(()=>inView.value?.id,detachStage)
 watch(()=>role.value.id,()=>text.value='')
 watch(paused,v=>{if(v)panelStage.value?.mouth?.(null)})
 document.addEventListener('visibilitychange',clearMouth)
@@ -97,7 +104,7 @@ onBeforeUnmount(()=>{clearInterval(clock);stop();clearTimeout(timer);window.remo
     </div>
     <div class="model-zone" :class="{full:!closer || inspecting}">
       <ModelStage v-if="ready(inView)" ref="hero" :model="inView" :item="shownItem" :paused="paused"
-        :style="{cursor:hover&&!inspecting?'pointer':'auto'}" @ready="assignStage" @remove="detachStage" @error="warn" @click="interact" />
+        :style="{cursor:partPicker?'crosshair':hover&&!inspecting?'pointer':'auto'}" @ready="assignStage" @remove="detachStage" @error="warn" @click="interact" />
       <div class="empty-stage" v-else>
         <Type :size="26"/>
         <b>{{inView?t.library.needCore:t.extra.welcome}}</b>
@@ -115,6 +122,7 @@ onBeforeUnmount(()=>{clearInterval(clock);stop();clearTimeout(timer);window.remo
         <button class="icon star-button" :class="{picked:stageItem.favorite}" :title="stageItem.favorite?g.unstar:g.favorite"
           @click="save('look.favorite',{id:stageItem.id})"><Heart :fill="stageItem.favorite?'currentColor':'none'"/></button>
       </div>
+      <div class="look-bar preview-label" v-else-if="partPicker">点选角色上的部件</div>
       <div class="look-bar preview-label" v-else-if="disabled"><ArrowLeftRight :size="16"/>{{t.common.preview}} · <span class="ellipsis">{{stageItem.name}}</span></div>
     </div>
   </section>

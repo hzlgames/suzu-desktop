@@ -1,7 +1,7 @@
 {
   "name": "suzu-desktop",
   "productName": "Suzu",
-  "version": "0.5.7",
+  "version": "0.6.2",
   "private": true,
   "description": "铃音 · 可换装的 Live2D 桌面伙伴",
   "main": "electron/main.cjs",
@@ -17,6 +17,7 @@
     "pack:mac": "npm run build && electron-builder --mac dir --arm64",
     "pack:win": "npm run build && electron-builder --win dir --x64",
     "dist": "node scripts/release.cjs",
+    "dist:clean": "node scripts/release.cjs --clean",
     "test:models": "node --test tests/library.local.cjs tests/live.webgl.cjs tests/live.local.cjs",
     "test:motions": "node scripts/motions.cjs",
     "preview": "npm run build && node scripts/preview.cjs",
@@ -24,10 +25,12 @@
     "dist:verify": "node scripts/release.cjs --verify-only",
     "build:browser": "node scripts/browser.cjs",
     "build:native": "node scripts/browser.cjs --all",
+    "test:library": "node scripts/library-smoke.cjs",
     "test:theme": "node scripts/theme-smoke.cjs",
     "test:voice": "node scripts/voice-smoke.cjs",
     "test:browser": "node scripts/browser-smoke.cjs",
-    "test:companion": "node scripts/companion-smoke.cjs"
+    "test:companion": "node scripts/companion-smoke.cjs",
+    "packs:voice": "node scripts/voice-packs.cjs"
   },
   "dependencies": {
     "yauzl": "3.4.0"
@@ -61,7 +64,8 @@
       "dist/**",
       "electron/**",
       "resources/**",
-      "!resources/private/**"
+      "!resources/private/**",
+      "!resources/personas/!(browse).json"
     ],
     "directories": {
       "output": "build"
@@ -101,14 +105,6 @@
       ]
     },
     "extraResources": [
-      {
-        "from": "runtime",
-        "to": "runtime",
-        "filter": [
-          "live2d.min.js",
-          "live2dcubismcore.min.js"
-        ]
-      },
       {
         "from": "integrations",
         "to": "integrations",

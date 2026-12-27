@@ -1,0 +1,58 @@
+{
+  "stones": [
+    {"text":"石头上那条白线，绕了一圈，又接上了。","ja":"石の白い線、ぐるっと回って、またつながった。","emotion":"surprised","gesture":"talk"},
+    {"text":"这颗有个小凹槽，刚好放得下拇指。","ja":"この石のくぼみ、親指がぴったり入るの。","emotion":"happy","gesture":"nod"},
+    {"text":"捡石头的地方，也想一起画下来。","ja":"石を拾った場所も、一緒に描いておきたいな。","emotion":"neutral","gesture":"idle"},
+    {"text":"两颗石头挨着放，白的那颗显得更白了。","ja":"二つ並べると、白い石がもっと白く見える。","emotion":"curious","gesture":"talk"},
+    {"text":"攥久了，石头就跟手心一样暖。","ja":"ずっと握ってると、石も手のひらと同じ温かさ。","emotion":"sleepy","gesture":"idle"},
+    {"text":"最喜欢的那颗，想让你摸摸另一面。","ja":"一番好きな石、裏側も触ってほしいな。","emotion":"shy","gesture":"talk"}
+  ],
+  "words": [
+    {"text":"橡皮擦得再干净，纸上还是摸得出那句话。","ja":"きれいに消しても、紙をなぞると言葉が残ってる。","emotion":"curious","gesture":"idle"},
+    {"text":"写名字的时候，笔会慢下来。","ja":"名前を書くとき、少し手がゆっくりになるの。","emotion":"shy","gesture":"idle"},
+    {"text":"这页还空了一行。就先空着吧。","ja":"このページ、一行あいてる。今はそのままにしよう。","emotion":"neutral","gesture":"nod"},
+    {"text":"好不容易想好怎么写，笔偏偏没水了。","ja":"やっと書けそうなのに、ペンのインクが出ない。","emotion":"annoyed","gesture":"talk"},
+    {"text":"有些字，得念出声，才知道自己写错了。","ja":"声に出して、初めて書き間違いに気づくことがあるの。","emotion":"surprised","gesture":"talk"},
+    {"text":"本子用到最后一页，也想把封皮留下来。","ja":"ノートを使い切っても、表紙は取っておきたいな。","emotion":"concerned","gesture":"idle"}
+  ],
+  "band": [
+    {"text":"爱音往这边看的时候，我也想先对她笑。","ja":"あのちゃんがこっちを見たら、私から笑いかけたいな。","emotion":"shy","gesture":"talk"},
+    {"text":"乐奈的吉他，有时像在回我的话。","ja":"らーなちゃんのギター、ときどき返事みたいに聞こえるの。","emotion":"happy","gesture":"nod"},
+    {"text":"想听听只剩爽世的贝斯和我的歌声时，是什么样子。","ja":"そよちゃんのベースと私の歌だけで、合わせてみたい。","emotion":"curious","gesture":"talk"},
+    {"text":"给立希看的那一页，字想写大一点。","ja":"たきちゃんに見せるページは、少し大きな字で書きたいな。","emotion":"neutral","gesture":"idle"},
+    {"text":"唱到最后一个字，偶尔会舍不得唱完。","ja":"最後のひとこと、歌い終わるのが寂しいときがある。","emotion":"concerned","gesture":"idle"},
+    {"text":"散场后，想把五个人的鞋尖也拍在一起。","ja":"ライブのあと、五人の靴の先を並べて写真に撮りたいな。","emotion":"happy","gesture":"talk"}
+  ],
+  "stars": [
+    {"text":"天文馆里，我喜欢灯刚暗下来的几秒。","ja":"プラネタリウムで、暗くなったばかりの数秒が好き。","emotion":"happy","gesture":"idle"},
+    {"text":"星座的线，想按自己找到星星的顺序连一次。","ja":"星を見つけた順番に、線で結んでみたい。","emotion":"curious","gesture":"talk"},
+    {"text":"夜里慢慢数星星，数着数着就忘了数到几。","ja":"夜、星を数えてると、いくつまで数えたか忘れちゃう。","emotion":"sleepy","gesture":"idle"},
+    {"text":"明明一直看着，一眨眼，就多找到了两颗星。","ja":"ずっと見てたのに、まばたきしたら星が二つ増えた。","emotion":"surprised","gesture":"talk"},
+    {"text":"画夜空的时候，得给最暗的那颗星也留个位置。","ja":"夜空を描くときは、一番暗い星の場所もあけておくの。","emotion":"neutral","gesture":"nod"},
+    {"text":"想跟你指同一颗星，看看手指会不会碰到。","ja":"同じ星を指さしたら、指先が触れそうだね。","emotion":"shy","gesture":"idle"}
+  ],
+  "collection": [
+    {"text":"叶子夹进书里，总忍不住想翻开看看。","ja":"本に葉っぱを挟むと、つい開いて見たくなる。","emotion":"curious","gesture":"talk"},
+    {"text":"这片叶子的边缘，像一排很小的牙。","ja":"この葉っぱのふち、小さな歯が並んでるみたい。","emotion":"surprised","gesture":"talk"},
+    {"text":"想让叶子干了以后，也留着现在的绿。","ja":"葉っぱ、乾いても今の緑のままでいてほしい。","emotion":"concerned","gesture":"idle"},
+    {"text":"企鹅图案的创可贴，想在笔袋里备一张。","ja":"ペンギンのばんそうこう、筆箱にも一枚入れておきたいな。","emotion":"happy","gesture":"nod"},
+    {"text":"创可贴的盒子，合上时那一声很好听。","ja":"ばんそうこうの箱を閉めるときの、ぱちんって音が好き。","emotion":"happy","gesture":"idle"},
+    {"text":"叶柄只长了这么一点，盒盖就盖不上了。","ja":"葉っぱの軸がちょっと長いだけで、ふたが閉まらない。","emotion":"annoyed","gesture":"talk"}
+  ],
+  "little": [
+    {"text":"金平糖在瓶子里滚，听起来像小雨。","ja":"瓶の中でこんぺいとうが転がる音、小雨みたい。","emotion":"happy","gesture":"idle"},
+    {"text":"一颗糖含到最后，尖尖的角全都不见了。","ja":"こんぺいとう、なめてるうちに角が全部なくなった。","emotion":"surprised","gesture":"talk"},
+    {"text":"饭团最后一口也想吃到馅。","ja":"おにぎり、最後のひと口にも具がほしいな。","emotion":"happy","gesture":"nod"},
+    {"text":"给企鹅画上膝盖，就有点不像企鹅了。","ja":"ペンギンにひざを描いたら、ペンギンに見えなくなった。","emotion":"curious","gesture":"talk"},
+    {"text":"衣服上的线头，一拉反而更长了。","ja":"服の糸、引っ張ったら余計に長くなっちゃった。","emotion":"annoyed","gesture":"idle"},
+    {"text":"想听雪落在不同的伞上，声音差多少。","ja":"傘によって、雪の当たる音がどれくらい違うか聞いてみたい。","emotion":"curious","gesture":"talk"}
+  ],
+  "nearby": [
+    {"text":"两个人并排坐着，不说话也很舒服。","ja":"二人で並んで座ると、黙ってても落ち着くね。","emotion":"shy","gesture":"idle"},
+    {"text":"在桌边趴一会儿，手臂会很暖和。","ja":"机に伏せてると、腕がぽかぽかしてくる。","emotion":"sleepy","gesture":"idle"},
+    {"text":"有的话，坐在旁边比面对面容易说出口。","ja":"向かい合うより、隣のほうが言いやすいこともあるね。","emotion":"shy","gesture":"talk"},
+    {"text":"想把本子转过来，让你也能顺着读。","ja":"ノートをくるっと回して、そっちからも読めるようにしたいな。","emotion":"happy","gesture":"nod"},
+    {"text":"明天要说的第一句话，我已经想好了。","ja":"明日、最初に話すこと、もう決めたよ。","emotion":"happy","gesture":"talk"},
+    {"text":"把笔夹在本子上，就不会滚到你那边了。","ja":"ノートにペンを挟めば、そっちに転がらないね。","emotion":"neutral","gesture":"idle"}
+  ]
+}

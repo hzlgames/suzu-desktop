@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {macCredentials,modern}=require('../electron/credentials.cjs')

@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
@@ -251,6 +252,15 @@ test('one click takes a fresh non-browser shot, even in quiet mode, joins duplic
   phase=''
   await reader.configure({key:'excludeApp',value:{id:editor.id,name:editor.name,exclude:true}})
   await reader.invite()
+  phase=''
+  const copy=require('../resources/reader.json')
+  vision.context=async(excluded,playing,relaxed,invited)=>{
+    assert.equal(invited,true)
+    return {...editor,id:'a.different.app'}
+  }
+  vision.capture=async()=>({reason:'self'})
+  await reader.invite()
+  assert.equal(events.filter(([name])=>name==='readerError').at(-1)[1],copy.lookChanged)
   assert.equal(shots,4)
   assert.equal(calls,4)
 })
@@ -279,6 +289,44 @@ test('an invite during desktop capture waits for a fresh frame and drops the aut
   await regular
   assert.equal((await manual).jpeg.toString(),'frame2')
   assert.equal(automatic.length,0)
+  assert.equal(calls,2)
+})
+
+test('unrelated Electron apps are distinct from Suzu, including masks and app exclusions',()=>{
+  const id='com.github.Electron',denied=new Set([id.toLowerCase()])
+  const external={...bg,id,front:true,own:false,layer:0,window:54}
+  const app={id,own:false,windows:[external],display:{bounds:bg}}
+  assert.equal(decision(app,new Set()),'')
+  assert.equal(decision(app,denied),'excludedApp')
+  assert.equal(decision({...app,own:true},new Set()),'self')
+  assert.equal(decision({...app,id:''},new Set()),'noFocus')
+  assert.deepEqual(protectedRects(app,new Set()),[])
+  assert.deepEqual(protectedRects(app,denied,true),[bg])
+  assert.deepEqual(protectedRects({...app,windows:[{...external,own:true}]},new Set()),[bg])
+})
+
+test('manual focus recovery requires a windowless Suzu and the same eligible foreground window',async()=>{
+  const {focusForInvite,visibleFocus}=require('../electron/screen.cjs')
+  const page={...bg,id:'com.google.Chrome',window:12,layer:0,front:false,own:false}
+  const pet={...bg,id:'local.suzu.desktop',window:10,layer:3,front:true,own:true}
+  const active={id:pet.id,own:true,visible:{window:12,title:'demo',pid:75},windows:[pet,page],keyIdle:5}
+  const chrome={id:page.id,own:false,windows:[{...page,front:true}]}
+  let calls=0
+  const restore=(input,excluded=new Set(),next=chrome)=>focusForInvite(input,excluded,false,pid=>{
+    assert.equal(pid,75);calls++;return true
+  },async()=>next)
+  assert.equal(visibleFocus(active,new Set()),active,'no passive activation')
+  const panel={...active,windows:[{...pet,layer:0},page]}
+  assert.equal(await restore(panel),panel)
+  assert.equal(await restore(chrome),chrome)
+  assert.equal((await restore({...active,visible:null})).reason,'noFocus')
+  assert.equal((await restore({...active,secure:true})).reason,'protected')
+  assert.equal((await restore({...active,keyIdle:0.2})).reason,'typing')
+  assert.equal((await restore({...active,visible:{...active.visible,title:'Incognito'}})).reason,'protected')
+  assert.equal((await restore(active,new Set(['com.google.chrome']))).reason,'excludedApp')
+  assert.equal(calls,0)
+  assert.equal(await restore(active),chrome)
+  assert.equal((await restore(active,new Set(),{...chrome,windows:[{...page,window:23,front:true}]})).reason,'changed')
   assert.equal(calls,2)
 })
 

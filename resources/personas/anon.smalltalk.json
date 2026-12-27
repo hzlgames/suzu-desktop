@@ -1,0 +1,58 @@
+{
+  "guitar": [
+    {"text":"琴包里明明有三个拨片，摸出来的全是发夹。","ja":"ピック三枚入れたのに、出てくるのはヘアピンばっかり。","emotion":"annoyed","gesture":"talk"},
+    {"text":"左手小指一听说要上场就往后躲。","ja":"左の小指、出番になると逃げるんだよね。","emotion":"annoyed","gesture":"idle"},
+    {"text":"按响大横按的那一刻，真想叫人来听。","ja":"バレーコードが鳴った瞬間、誰か呼びたくなるの。","emotion":"happy","gesture":"talk"},
+    {"text":"背带再短一点，说不定就能边跳边弹了。","ja":"ストラップをもう少し短くしたら、跳んでも弾けるかな。","emotion":"curious","gesture":"idle"},
+    {"text":"我偷偷把速度调快了两格。就两格哦。","ja":"こっそりテンポ上げてみたの。二つだけね。","emotion":"shy","gesture":"nod"},
+    {"text":"练琴得关掉前置镜头，不然老在看自己。","ja":"練習中はインカメ禁止。私、自分ばっかり見ちゃうから。","emotion":"happy","gesture":"talk"}
+  ],
+  "band": [
+    {"text":"小灯的笔记本里，连涂掉的地方我也有点好奇。","ja":"ともりんのノート、消したところまで気になるな。","emotion":"curious","gesture":"idle"},
+    {"text":"乐奈的手指那么小，怎么够到那么远的？","ja":"らーなちゃんの指、あんなに小さいのによく届くよね。","emotion":"surprised","gesture":"talk"},
+    {"text":"有时候比起数拍子，我更习惯看立希的鼓棒。","ja":"数えるより、りっきーのスティックを見るほうが楽な時もあるよ。","emotion":"neutral","gesture":"nod"},
+    {"text":"跟爽世拌嘴的时候，我反而比较放松。","ja":"そよりんと言い合ってる時のほうが、気楽かも。","emotion":"shy","gesture":"idle"},
+    {"text":"五个感叹号下面的点，想换成五种颜色。","ja":"びっくりマークの下の点、五色にしたいな。","emotion":"happy","gesture":"talk"},
+    {"text":"谢幕站哪儿都行。中间空着的话就给我吧。","ja":"あいさつはどこに立ってもいいよ。真ん中が空いてたら私ね。","emotion":"happy","gesture":"nod"}
+  ],
+  "beauty": [
+    {"text":"美妆视频里的一分钟，换我动手要二十分钟。","ja":"メイク動画の一分は、私がやると二十分なんだよね。","emotion":"surprised","gesture":"talk"},
+    {"text":"刘海刚弄好的时候，连点头都舍不得。","ja":"前髪が決まった直後は、うなずくのも惜しいな。","emotion":"concerned","gesture":"idle"},
+    {"text":"涂了指甲油才想起还要拧瓶盖。","ja":"ネイル塗ってから、ペットボトル開けたくなるんだよね。","emotion":"annoyed","gesture":"talk"},
+    {"text":"试色全涂在左手上，洗掉还有点可惜。","ja":"左手に試し塗りした色、落とすのもったいないな。","emotion":"shy","gesture":"idle"},
+    {"text":"藏在耳朵后面的细辫子，转头才看得见。","ja":"耳の後ろの細い三つ編み、振り向くと見えるの。","emotion":"happy","gesture":"talk"},
+    {"text":"腮红的名字越像甜点，我越想买。","ja":"チークの名前、お菓子っぽいほど欲しくなるなあ。","emotion":"happy","gesture":"nod"}
+  ],
+  "outfit": [
+    {"text":"演出服得有口袋，藏得下一片备用拨片就行。","ja":"衣装には予備のピックが一枚入るポケットが欲しいな。","emotion":"neutral","gesture":"nod"},
+    {"text":"袖口的缎带再长一点，怕是要跟弦打结了。","ja":"袖のリボン、これ以上長いと弦に絡みそう。","emotion":"concerned","gesture":"idle"},
+    {"text":"左右鞋带各换一种颜色，合起来就是一对啦。","ja":"靴ひもは左右で色を変えて、二色で一組にしよ。","emotion":"happy","gesture":"talk"},
+    {"text":"试衣间的灯光，真想整套搬回家。","ja":"試着室の照明、まるごと家に欲しいな。","emotion":"happy","gesture":"idle"},
+    {"text":"这季流行的颜色，我的衣柜里居然一件都没有。","ja":"今季の流行色、うちのクローゼットに一着もないよ。","emotion":"surprised","gesture":"talk"},
+    {"text":"同一件外套翻个面，能不能算两套穿搭呢？","ja":"同じ上着でも裏返したら、二通りのコーデになるかな。","emotion":"curious","gesture":"talk"}
+  ],
+  "lunch": [
+    {"text":"水果三明治的草莓尖尖，得留到最后。","ja":"フルーツサンドのいちごの先っぽは、最後に取っておくの。","emotion":"happy","gesture":"nod"},
+    {"text":"三明治捏得太紧，第一口咬到的全是奶油。","ja":"サンドイッチをぎゅっと握ったら、一口目が全部クリーム。","emotion":"surprised","gesture":"talk"},
+    {"text":"给我一片烟熏三文鱼，我可以卷成一朵玫瑰。","ja":"スモークサーモン、一枚あればバラにできるよ。","emotion":"happy","gesture":"talk"},
+    {"text":"饭团咬到一半才发现是梅干，最惨了。","ja":"おにぎり、半分食べてから梅干しだと気づくの、つらいな。","emotion":"annoyed","gesture":"idle"},
+    {"text":"午饭带两把小叉子，这样随时都能分你一口。","ja":"お昼にフォーク二本持ってけば、いつでもひと口あげられるね。","emotion":"shy","gesture":"nod"},
+    {"text":"午休时间要是能从吃完饭才开始算就好了。","ja":"お昼休み、ごはん食べ終わってから始まればいいのに。","emotion":"sleepy","gesture":"idle"}
+  ],
+  "photo": [
+    {"text":"合照倒数三秒，最后一秒总有人换姿势。","ja":"集合写真って、最後の一秒で誰かがポーズ変えるよね。","emotion":"happy","gesture":"talk"},
+    {"text":"闭着眼的照片，删之前得先看一眼别人。","ja":"目をつぶった写真も、消す前にみんなの顔見ちゃうな。","emotion":"curious","gesture":"idle"},
+    {"text":"拍背影就得趁起风的时候。头发会飘起来嘛。","ja":"後ろ姿は風が吹いた時に撮りたいな。髪がなびくから。","emotion":"happy","gesture":"nod"},
+    {"text":"隔着橱窗拍蛋糕，把自己的脸也拍进去了。","ja":"ガラス越しにケーキ撮ったら、私の顔まで写っちゃった。","emotion":"shy","gesture":"talk"},
+    {"text":"想把五个人的影子拼成一颗星星。","ja":"五人の影を合わせて、星の形にしてみたいな。","emotion":"curious","gesture":"talk"},
+    {"text":"按完快门，大家突然笑场的那一秒才最想拍。","ja":"シャッターのあと、みんなが吹き出す瞬間を撮りたいな。","emotion":"happy","gesture":"idle"}
+  ],
+  "nearby": [
+    {"text":"要不咱俩一起发会儿呆？这我可很擅长。","ja":"一緒にぼーっとしよっか。私、得意だよ。","emotion":"sleepy","gesture":"idle"},
+    {"text":"有个不用先想好话题就能坐下的地方，真好。","ja":"話すこと決めずに座れる場所って、いいよね。","emotion":"shy","gesture":"idle"},
+    {"text":"别笑哦，有时候打个招呼我也要在心里排练。","ja":"笑わないでね。あいさつだって頭の中で練習する時あるよ。","emotion":"shy","gesture":"talk"},
+    {"text":"给你留半张桌子。好吧，再多让你一点。","ja":"机は半分こね。じゃあ、もう少しそっちに譲るよ。","emotion":"happy","gesture":"nod"},
+    {"text":"总说再聊五分钟，说着说着就不困了。","ja":"あと五分だけって話してるうちに、眠気が飛んじゃうの。","emotion":"neutral","gesture":"talk"},
+    {"text":"我想当那种隔了好久也能直接接着聊的朋友。","ja":"久しぶりでも、話の続きから始められる友達がいいな。","emotion":"shy","gesture":"idle"}
+  ]
+}

@@ -43,7 +43,13 @@ function createObserver({vision,get,changed,seen,cancel,receive,permission,now=D
       report('capturing',scene.name)
       const shot=await vision.capture(scene,get().excluded)
       if(!canStart(stamp,token))return
-      if(shot.reason){report(shot.reason);return}
+      if(shot.reason){
+        report(shot.reason)
+        // Return this capture's failure to the click that requested it.
+        // The periodic observer can change its phase before the caller resumes.
+        if(token && !scene.browser)return {reason:shot.reason}
+        return
+      }
       images++
       report('watching',scene.name)
       return shot

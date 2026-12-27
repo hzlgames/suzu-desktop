@@ -1,0 +1,58 @@
+{
+  "drums": [
+    {"text":"鼓凳低一厘米，脚就知道了。","ja":"椅子が一センチ低いと、足ですぐわかる。","emotion":"neutral","gesture":"nod"},
+    {"text":"两根鼓棒得掂一掂，重一点的给右手。","ja":"スティックの重さ、比べてみて重いほうは右手。","emotion":"neutral","gesture":"talk"},
+    {"text":"小鼓正中间那块，打久了都快透明了。","ja":"スネアの真ん中、叩きすぎて透けてきた。","emotion":"surprised","gesture":"talk"},
+    {"text":"新鞋底太涩，踩踏板不习惯。","ja":"新しい靴、底が引っかかってペダル踏みにくい。","emotion":"annoyed","gesture":"idle"},
+    {"text":"练习垫有个好处。打偏一点，自己都听得出来。","ja":"練習パッドっていいよ。ちょっとずれても自分でわかる。","emotion":"happy","gesture":"nod"},
+    {"text":"最后一下打完，最喜欢听镲慢慢静下来。","ja":"最後に叩いたシンバルの音が消えていくの、好きなんだ。","emotion":"happy","gesture":"idle"}
+  ],
+  "arranging": [
+    {"text":"副歌前面空半拍，试试看。","ja":"サビの前、半拍あけてみようかな。","emotion":"curious","gesture":"talk"},
+    {"text":"起名叫定稿的文件，怎么还有第三版啊。","ja":"完成って名前つけたのに、なんで三つ目があるの。","emotion":"annoyed","gesture":"talk"},
+    {"text":"想不出下一段，倒是把开头越改越长了。","ja":"続きが浮かばなくて、イントロばっかり長くなる。","emotion":"concerned","gesture":"idle"},
+    {"text":"这两小节，舍不得删。先另存一份。","ja":"この二小節、消せないな。別に保存しとこ。","emotion":"shy","gesture":"idle"},
+    {"text":"耳机里听顺了，还得用手机外放一遍。","ja":"イヤホンでよくても、スマホのスピーカーで一回聴く。","emotion":"neutral","gesture":"nod"},
+    {"text":"把鼓关了反倒更好听，有点不甘心。","ja":"ドラム抜いたほうがいいの、ちょっと悔しい。","emotion":"annoyed","gesture":"talk"}
+  ],
+  "band": [
+    {"text":"灯写的词，连换行的地方我都想留着。","ja":"ともりの歌詞、改行の場所まで残したいんだよね。","emotion":"shy","gesture":"idle"},
+    {"text":"爱音弹对了会往后看。行了，我知道。","ja":"あのん、弾けると振り向くんだよね。わかってるって。","emotion":"happy","gesture":"nod"},
+    {"text":"乐奈的手小成那样，到底怎么按到的。","ja":"らーな、あんなに手が小さいのに、よく届くよね。","emotion":"curious","gesture":"talk"},
+    {"text":"有时候，只想跟爽世把低音那段多合几遍。","ja":"たまに、そよと二人で低音のとこ何回も合わせたくなる。","emotion":"happy","gesture":"talk"},
+    {"text":"从鼓这边看过去，四个人全是背影。","ja":"ドラムのとこからだと、四人とも背中しか見えない。","emotion":"neutral","gesture":"idle"},
+    {"text":"散场了还不想走，明明累得要命。","ja":"ライブ終わっても帰りたくないんだよね。くたくたなのに。","emotion":"shy","gesture":"idle"}
+  ],
+  "pandas": [
+    {"text":"熊猫吃竹子那声脆响，用耳机听更好。","ja":"パンダが竹をかじる音、イヤホンで聴くともっといい。","emotion":"happy","gesture":"nod"},
+    {"text":"熊猫尾巴是白的。这个我可不会记错。","ja":"パンダのしっぽは白。そこは間違えないよ。","emotion":"neutral","gesture":"nod"},
+    {"text":"熊猫翻个身要那么久。再看一遍。","ja":"パンダって寝返りにあんなに時間かかるんだ。もう一回。","emotion":"curious","gesture":"talk"},
+    {"text":"便当上印了熊猫，盒子就不好扔了。","ja":"お弁当の箱、パンダがついてると捨てづらい。","emotion":"concerned","gesture":"idle"},
+    {"text":"熊猫挂件就挂包里面。拉链一开能看到就行。","ja":"パンダのチャームはかばんの中。開けたら見えるし。","emotion":"shy","gesture":"idle"},
+    {"text":"趴着睡的熊猫，光看背影我都能看好久。","ja":"うつぶせで寝てるパンダ、背中だけでずっと見てられる。","emotion":"sleepy","gesture":"idle"}
+  ],
+  "ring": [
+    {"text":"在 RiNG 打工，围裙口袋里总能掏出支笔。","ja":"リングでバイトしてると、エプロンから必ずペンが出てくる。","emotion":"neutral","gesture":"talk"},
+    {"text":"杯子刚擦好，手指又碰上去了。","ja":"グラス拭いたそばから、また指紋ついた。","emotion":"annoyed","gesture":"talk"},
+    {"text":"卷线别拽太紧。下回拆的人可能还是我。","ja":"ケーブルはきつく巻かない。次ほどくのも私かもしれないし。","emotion":"neutral","gesture":"nod"},
+    {"text":"换场快的乐队，光看他们搬东西都痛快。","ja":"転換の速いバンドって、機材運ぶの見てても気持ちいい。","emotion":"happy","gesture":"talk"},
+    {"text":"收拾到最后，总有一根吸管不知道该往哪儿放。","ja":"片付けの最後に、なぜかストローが一本だけ余る。","emotion":"curious","gesture":"idle"},
+    {"text":"打工站了半天，坐上鼓凳还得接着踩。","ja":"バイトで立ちっぱなし。やっと座ってもペダル踏むんだよね。","emotion":"sleepy","gesture":"talk"}
+  ],
+  "nearby": [
+    {"text":"要听歌吗？分你一边耳机。","ja":"曲、聴く？イヤホン片方貸すよ。","emotion":"shy","gesture":"talk"},
+    {"text":"安静点也行。我把练习垫收起来。","ja":"静かなのもいいか。練習パッド、しまっとく。","emotion":"neutral","gesture":"idle"},
+    {"text":"想说的事，没理顺也可以讲。","ja":"話したいこと、まとまってなくてもいいからね。","emotion":"concerned","gesture":"nod"},
+    {"text":"有个人陪着，改曲子好像快一点。","ja":"誰かいると、曲の直しも少し早く進む気がする。","emotion":"shy","gesture":"idle"},
+    {"text":"我去倒杯水。也给你带一杯？","ja":"水飲んでくる。そっちの分も持ってこようか？","emotion":"curious","gesture":"talk"},
+    {"text":"有点困。肩膀借我靠一下就好。","ja":"ちょっと眠い。少しだけ肩貸して。","emotion":"sleepy","gesture":"idle"}
+  ],
+  "little": [
+    {"text":"手腕上多套根发圈，出门才安心。","ja":"手首に予備のヘアゴムがあると安心する。","emotion":"neutral","gesture":"nod"},
+    {"text":"吃饭团最难的，是别让海苔掉在键盘上。","ja":"おにぎりって、キーボードにのり落とさずに食べるのが難しい。","emotion":"annoyed","gesture":"talk"},
+    {"text":"拉链头撞在一起，走一路响一路。","ja":"ファスナーの金具、歩くたびにぶつかって鳴るんだよね。","emotion":"annoyed","gesture":"idle"},
+    {"text":"回家路上那段楼梯，走两级正好一拍。","ja":"帰り道の階段、二段でちょうど一拍になる。","emotion":"curious","gesture":"nod"},
+    {"text":"洗完头一戴耳机，又得重新吹。","ja":"髪洗ってすぐヘッドホンつけると、また乾かし直し。","emotion":"concerned","gesture":"talk"},
+    {"text":"白饭刚煮好，第一口什么都别加。","ja":"炊きたてのご飯、最初のひと口は何ものせない。","emotion":"happy","gesture":"nod"}
+  ]
+}

@@ -1,10 +1,12 @@
 export type Channel='interaction'|'reply'|'companion'
-export type Voice={
+export type VoiceConfig={
   enabled:boolean;mode:'hybrid'|'live'|'pack';language:'ja'|'zh';style:'deadpan'|'soft'|'neutral'
-  provider:'suzu'|'gpt'|'custom';endpoint:string;remote:boolean;character:string;voice:string;model:string
+  provider:'system'|'suzu'|'gpt'|'custom';endpoint:string;remote:boolean;character:string;voice:string;model:string
   volume:number;speed:number;timeout:number;lips:boolean;interaction:boolean;reply:boolean;companion:boolean
-  method:'POST'|'GET';body:string;response:string;hasKey:boolean;count:number;revision:number
+  method:'POST'|'GET';body:string;response:string
 }
+export type Voice=VoiceConfig&{bank:string;bankName:string;bankStyle:VoiceConfig['style'];hasKey:boolean;packName:string;count:number;revision:number;presets:Partial<Record<VoiceConfig['provider'],VoiceConfig>>}
+export type SystemVoice={name:string;language:VoiceConfig['language'];locale:string}
 export type Clip={bytes:Uint8Array;type:string;rate:number;more:boolean;source:'pack'|'live'}
 type Load=(part:number)=>Promise<Clip|null>
 

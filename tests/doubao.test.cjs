@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {openStore}=require('../electron/data.cjs')
@@ -7,11 +8,11 @@ const {normalizeAi,ask}=require('../electron/dialogue.cjs')
 const ui=require('../resources/ui.json')
 const ark=require('../resources/doubao.json')
 const rana=require('../resources/personas/rana.json')
-const {ambientExamples}=require('../resources/personas/browse.json')
+const {ambientExamples}=require('../scripts/sample-browse.cjs')
 
 function setup(t){
   const db=openStore(':memory:',ui),sent=[]
-  const ai={...db.state.ai,preset:'doubao',thinking:undefined}
+  const ai={...db.state.ai,preset:'doubao',base:ark.base,model:'ep-test',temperature:ark.temperature,thinking:undefined}
   const events=[]
   const chat=createChat({store:db,notify:(name,data)=>events.push({name,data}),safeStorage:{
     isAsyncEncryptionAvailable:async()=>true,
@@ -24,7 +25,7 @@ function setup(t){
     const body=JSON.parse(options.body)
     sent.push({url:url.href,headers:options.headers,redirect:options.redirect,body})
     if(Number.isInteger(reply))return new Response('private upstream detail',{status:reply})
-    if(!body.stream)return new Response(JSON.stringify({choices:[{message:{content:'OK'},finish_reason:'stop'}]}))
+    if(!body.stream)return new Response(JSON.stringify({choices:[{message:{content:'{"text":"OK"}'},finish_reason:'stop'}]}))
     const event=o=>'data: '+JSON.stringify(o)+'\n\n'
     return new Response(event({choices:[{delta:{reasoning_content:'hidden'}}]})+
       event({choices:[{delta:{content:JSON.stringify(Array.isArray(reply)?reply.shift():reply)},finish_reason:'stop'}]})+
@@ -33,11 +34,12 @@ function setup(t){
   return {db,chat,ai,events,sent,respond:value=>{reply=value}}
 }
 
-test('Doubao is the first online preset, with a pinned Ark endpoint and no implicit network on first run',async t=>{
+test('Doubao pins the Ark endpoint while new users start offline without a model',async t=>{
   const {db,ai,chat,sent}=setup(t)
   assert.equal(db.state.ai.preset,'offline')
   assert.equal(ai.base,'https://ark.cn-beijing.volces.com/api/v3')
-  assert.equal(ai.model,'doubao-seed-character-260628')
+  assert.equal(db.state.ai.model,'')
+  assert.equal(db.state.ai.base,'')
   assert.equal(ai.temperature,.7)
   assert.equal(normalizeAi(ai).thinking,'off')
   assert.equal(normalizeAi({...ai,base:ai.base+'/chat/completions/'}).base,ark.base)
@@ -57,7 +59,8 @@ test('Doubao is the first online preset, with a pinned Ark endpoint and no impli
   assert.equal(r.url,ark.base+'/chat/completions')
   assert.equal(r.redirect,'error')
   assert.equal(r.headers.authorization,'Bearer ark-test')
-  assert.deepEqual(r.body.messages,[{role:'user',content:ui.connect.testMsg}])
+  assert.deepEqual(r.body.messages,[{role:'user',content:ui.connect.testJSON}])
+  assert.deepEqual(r.body.response_format,{type:'json_object'})
   assert.equal(r.body.stream,false)
   assert.deepEqual(r.body.thinking,{type:'disabled'})
   assert.equal(r.body.reasoning_effort,undefined)
@@ -75,16 +78,8 @@ test('Doubao uses actual bilingual, single-frame ambient context and no previous
   assert.equal(reaction.emotion,'happy')
   assert.equal(reaction.ja,'燈に見せたい。')
   const first=sent[0].body
-  assert.equal(first.model,ark.model)
-  assert.equal(first.response_format.type,'json_schema')
-  const {strict,schema}=first.response_format.json_schema
-  assert.equal(strict,true)
-  assert.equal(schema.additionalProperties,false)
-  assert.deepEqual(schema.required,['speak','kind','anchor','text','ja','emotion','gesture'])
-  assert.deepEqual(schema.properties.speak.enum,[true])
-  assert.deepEqual(schema.properties.kind.enum,['scene','aside'])
-  assert.deepEqual(schema.properties.gesture.enum,['talk','nod','wave','idle'])
-  assert.equal(schema.properties.emotion.enum.length,8)
+  assert.equal(first.model,ai.model)
+  assert.deepEqual(first.response_format,{type:'json_object'})
   assert.equal(first.max_tokens,360)
   assert.equal(first.stream,true)
   assert.equal(first.messages.length,2)
@@ -111,7 +106,7 @@ test('Doubao uses actual bilingual, single-frame ambient context and no previous
 
 test('Rana writes her own aside on an empty screen in one request, without borrowing an offline line',async t=>{
   const {chat,db,ai,sent,respond}=setup(t)
-  const hints=require('../resources/personas/browse.json').asideIdeas
+  const hints=require('../scripts/sample-browse.cjs').asideIdeas
   const reserve=Object.values(require('../resources/personas/rana.smalltalk.json')).flat()
   await chat.configure({ai,key:'ark-test'})
   const topics=new Set()
@@ -167,7 +162,8 @@ test('Doubao keeps structured manual history, supports Ark effort controls and s
   const history=sent[1].body.messages
   assert.equal(history.length,4)
   assert.equal(JSON.parse(history[2].content).emotion,'happy')
-  assert.equal(history[3].content.includes('JSON'),true)
+  assert.equal(history[3].content,'为什么？')
+  assert(history[0].content.includes('JSON'))
   for(const thinking of ['low','medium','high','auto']){
     await chat.test({ai:{...ai,thinking}})
     const body=sent.at(-1).body

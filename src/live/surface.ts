@@ -2,6 +2,8 @@ import type { Cubism4InternalModel } from '@jannchie/pixi-live2d-display'
 import type { Appearance, Stage } from '../stage'
 import { resource, type Loaded } from './assets'
 import { clamp } from './driver'
+import { dyeMeshes, pickParts } from './dyeMeshes'
+import { prepareDyes, type Atlas } from './dye'
 
 type Bounds = { left: number; top: number; width: number; height: number }
 type Camera = { x: number; y: number; scale: number }
@@ -113,7 +115,7 @@ async function texture(gl: WebGLRenderingContext, url: string, flip: boolean) {
       gl.deleteTexture(tex)
       throw new Error('WebGL 上传贴图失败，请检查显存和模型尺寸。')
     }
-    return tex
+    return { tex, width: image.width, height: image.height, mipmap }
   } finally {
     image.close()
   }
@@ -159,7 +161,25 @@ export function createSurface(host: HTMLElement, loaded: Loaded) {
       shader._shaderSets = programs
     }
   }
-  const textures: WebGLTexture[] = []
+  const textures: Atlas[] = []
+  let meshes: ReturnType<typeof dyeMeshes> = []
+  let dyes: ReturnType<typeof prepareDyes> | null | undefined
+  let current: Appearance | undefined
+  // Undyed thumbnails and normal playback do not need atlas readback.
+  function dyeLayer(detailed = false) {
+    if (dyes === null || (dyes && (!detailed || dyes.detailed))) return dyes
+    // Upgrade from the compact quick mask using the original pixels.
+    const previous = dyes
+    try {
+      previous?.apply({})
+      dyes = prepareDyes(gl, textures, meshes, model.textureFlipY, detailed)
+    } catch {
+      // An unsupported mask must not prevent the unmodified model from drawing.
+      dyes = previous || null
+    }
+    if (previous) dyes?.apply(current?.dyes || {}, current?.partDyes)
+    return dyes
+  }
   const projection = model.localTransform.clone()
   const pixel = new Uint8Array(4)
   let camera: Camera, bounds: Bounds, head: ReturnType<typeof findHead>
@@ -225,18 +245,34 @@ export function createSurface(host: HTMLElement, loaded: Loaded) {
       if (shader) programs = shader._shaderSets
       // Decode sequentially to bound peak memory for packs with several large atlases.
       for (const file of model.settings.textures) {
-        const tex = await texture(gl, model.settings.resolveURL(file), model.textureFlipY)
-        model.bindTexture(textures.length, tex)
-        textures.push(tex)
+        const atlas = await texture(gl, model.settings.resolveURL(file), model.textureFlipY)
+        model.bindTexture(textures.length, atlas.tex)
+        textures.push(atlas)
       }
       // Cubism 2.1 initializes its shader programs during the first model update.
       firstFrame()
       bounds = measure()
       head = findHead(loaded)
+      // Classify in the same pose on desktop, in the editor and in thumbnails.
+      try { meshes = dyeMeshes(loaded, bounds) } catch { dyes = null }
       resize()
       draw(camera, width, height)
     },
+    dyePalette() {
+      return { ...dyeLayer()?.palette }
+    },
+    partPalette() {
+      return { ...dyeLayer(true)?.partPalette }
+    },
+    pickParts(x: number, y: number) {
+      const layer = dyeLayer(true)
+      if (!layer || !this.hit(x,y)) return []
+      return pickParts(loaded, meshes, (x-camera.x)/camera.scale, (y-camera.y)/camera.scale, layer.alpha)
+    },
     apply(look: Appearance) {
+      const detailed = !!look.partDyes && !!Object.keys(look.partDyes).length
+      if (dyes || detailed || (look.dyes && Object.keys(look.dyes).length)) dyeLayer(detailed)?.apply(look.dyes || {}, look.partDyes)
+      current = look
       zoom = look.zoom
       dx = look.x
       dy = look.y
@@ -291,7 +327,9 @@ export function createSurface(host: HTMLElement, loaded: Loaded) {
     destroy() {
       canvas.remove()
       if (shader && shader._shaderSets === programs) shader._shaderSets = []
-      for (const tex of textures) gl.deleteTexture(tex)
+      dyes = null
+      meshes = []
+      for (const { tex } of textures) gl.deleteTexture(tex)
       textures.length = 0
       if (legacyGL) {
         legacyContexts.delete(slot)

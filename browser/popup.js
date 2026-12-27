@@ -34,7 +34,7 @@ function buttons(){
   $('photo').disabled=!enabled
   $('photo').setAttribute('aria-pressed',String(!!photo))
   $('photo').querySelector('span').textContent=photo?ui.removePhoto:ui.attachPhoto
-  $('react').disabled=!enabled||!desktop.rana
+  $('react').disabled=!enabled||!(desktop.localTopics||desktop.rana)
   $('react').hidden=!!desktop.ai
   $('ask').hidden=$('question').hidden=!desktop.ai
   $('question').disabled=pending
@@ -66,7 +66,7 @@ function display(){
   const wait=desktop.retry?Math.ceil(desktop.retry/1000):0
   const reason=desktop.reason==='cooling'?ui.resting.replace('{N}',wait):ui[desktop.reason]
   $('reason').textContent=!site?ui[SuzuPolicy.check(tab?.url,true,desktop.relaxed)]||ui.unavailable:!enabled?ui.siteHint:!online?ui.unlinked:
-    autoAI() && desktop.locked?ui.keyPaused:reason || (!desktop.rana&&!autoAI()?ui.roleHint:autoAI()?ui.activeCloud:ui.activeLocal)
+    autoAI() && desktop.locked?ui.keyPaused:reason || (!(desktop.localTopics||desktop.rana)&&!autoAI()?ui.roleHint:autoAI()?ui.activeCloud:ui.activeLocal)
   $('mode').textContent=!enabled?ui.excluded:autoAI()&&!desktop.locked?ui.aiMode:ui.localOnly
   $('cloudBlock').hidden=!enabled
   $('commentBlock').hidden=!site.endsWith('.bilibili.com')

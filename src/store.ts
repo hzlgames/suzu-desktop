@@ -2,16 +2,16 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 import type { Appearance,Emotion,Gesture } from './stage'
 import type { ThemeState, ThemeValue } from './theme'
 import copy from '../resources/ui.json'
-import rolePreset from '../resources/personas/rana.json'
-import japanese from '../resources/personas/rana.ja.json'
 import errors from '../resources/system.json'
 export const t=copy
 export const help=errors.help
 export type Outfit={id:string;name:string;modelId:string;look:Appearance;favorite?:boolean}
-export type Profile={id:string;name:string;roman:string;tagline:string;prompt:string;active:string;looks:Outfit[];notes:{id:string;text:string;time:number}[];theme?:ThemeValue;modelThemes?:Record<string,ThemeValue>}
-export type Model={id:string;name:string;version:2|3;entry:string;label:string;warnings:string[];generated:boolean;motions:number;expressions:number;textures:number;performance:boolean}
+export type Profile={pack?:string;collection?:string;welcome?:boolean;lines?:Record<string,Speech>;id:string;name:string;roman:string;tagline:string;prompt:string;active:string;looks:Outfit[];notes:{id:string;text:string;time:number}[];theme?:ThemeValue;modelThemes?:Record<string,ThemeValue>}
+export type Model={aliases?:string;id:string;name:string;version:2|3;entry:string;label:string;warnings:string[];generated:boolean;motions:number;expressions:number;textures:number;performance:boolean}
 export type Desktop={toolbar:boolean;bilingual:boolean;japaneseOnly:boolean;portrait:boolean;eco:boolean;background:"daylight"|"evening"|"auto";size:number;sleep:number;follow:boolean;front:boolean;pass:boolean;panel:boolean;locked:boolean;auto:boolean;bubble:boolean;quiet:boolean}
-export type AI={preset:'offline'|'doubao'|'deepseek'|'dashscope'|'openai'|'ollama'|'custom';thinking:'auto'|'off'|'on'|'low'|'medium'|'high'|'xhigh'|'max';protocol?:'deepseek'|'openai'|'dashscope';base:string;model:string;temperature:number;json:boolean;vision:boolean;history:number}
+export type AI={preset:'offline'|'doubao'|'deepseek'|'dashscope'|'openai'|'ollama'|'custom';thinking:'auto'|'off'|'on'|'low'|'medium'|'high'|'xhigh'|'max';protocol?:'deepseek'|'openai'|'dashscope';base:string;model:string;temperature:number;output:'auto'|'json_object'|'json_schema'|'prompt';vision:boolean;history:number}
+export type AIScope='default'|'role'
+export type AISettings={scope:AIScope;default:AI;role?:AI;shared:number;presets:Record<AIScope,Partial<Record<AI['preset'],AI>>>}
 export type Message={id:number;time:number;owner:string;author:'assistant'|'user';text:string;ja?:string;excerpt:0|1;image:0|1;mode:'ai'|'offline';emotion?:Emotion}
 export type Shot={id:string;name:string;image:string;cropped?:boolean}
 export type Crop={x:number;y:number;right:number;bottom:number}
@@ -32,9 +32,9 @@ export type ReaderPulse={
 export type ScreenApp={id:string;name:string}
 export type Reader={interest:{value:number;chance:number;running:boolean;source:string;previousChance:number|null;seconds:number};invited:boolean;enabled:boolean;ambient:boolean;minutes:number;spread:number;cloud:boolean;publicWeb:boolean;relaxed:boolean;locked:boolean;live:boolean;seen:boolean;failed:boolean;pulse:ReaderPulse
   screen:{enabled:boolean;available:boolean;phase:string;app:string;images:number;excluded:ScreenApp[]}}
-export type State={voice:import('./voice').Voice;interest?:number;current:string;greeting:Speech;characters:Profile[];desktop:Desktop;ai:AI;platform:string;version:string;visible:boolean;paused:boolean;packaged:boolean;toolbarInset:number;
-  theme:ThemeState;reader:Reader;hasKey:boolean;hasHeaders:boolean;models:Model[];cores:Record<2|3,string>;scanning:boolean;issues:string[];inbox:string;page?:Page;examples:{user:string;assistant:string}[]}
-export type Scan={added:number;count:number;warnings:string[]}
+export type State={templates:{key:string;name:string;tagline:string}[];suggestions:string[];lines:Record<string,Speech[]>;voice:import('./voice').Voice;interest?:number;current:string;greeting:Speech;characters:Profile[];desktop:Desktop;ai:AI;aiSettings:AISettings;platform:string;version:string;visible:boolean;paused:boolean;packaged:boolean;toolbarInset:number;
+  theme:ThemeState;reader:Reader;hasKey:boolean;hasHeaders:boolean;models:Model[];cores:Record<2|3,string>;scanning:boolean;issues:string[];modelFolder:string;page?:Page;examples:{user:string;assistant:string}[]}
+export type Scan={voice?:string;groups?:import('./catalog').Assignment[];preview?:import('./Transfer').TransferPreview;scan?:boolean;added:number;count:number;warnings:string[]}
 type Packet<T>={ok:boolean;data:T;error?:string;code?:string}
 declare global {
   interface Window {
@@ -99,13 +99,6 @@ export async function mutate(action:string,body:object={}){
 export async function save(action:string,body:object={},msg=''){
   return perform(action,async()=>{await mutate(action,body);return true},msg)
 }
-export function importFeedback(result:Scan|null) {
-  if(!result)return
-  if(result.warnings.length)toast(result.warnings[0],true)
-  else if(result.added)toast(t.extra.found+'  ·  '+result.added)
-  else if(result.count)toast(t.extra.same)
-  else toast(help.NO_MODEL,true)
-}
 export function modelUrl(model:Model){
   return new URL('/models/'+model.id+'/'+model.entry.split('/').map(encodeURIComponent).join('/'),location.href).href
 }
@@ -129,12 +122,12 @@ export function cycle(offset:number){
 let previous=''
 export function line(key:string):Speech{
   if(key==='greeting')return state.value.greeting
-  if(role.value.id!=='rana')return {text:''}
-  const items=(rolePreset.lines as Record<string,string[]>)[key]
-  if(!Array.isArray(items))return {text:''}
-  const pool=items.length>1?items.filter(v=>v!==previous):items
-  previous=pool[Math.floor(Math.random()*pool.length)]
-  return {text:previous,ja:(japanese.lines as Record<string,string[]>)[key]?.[items.indexOf(previous)]}
+  const items=state.value.lines[key]
+  if(!items?.length)return {text:''}
+  const pool=items.length>1?items.filter(v=>v.text!==previous):items
+  const picked=pool[Math.floor(Math.random()*pool.length)]||items[0]
+  previous=picked.text
+  return picked
 }
 export function performMotion(stage:{inspect:()=>{motions:string[]}; play:(name:string)=>void}){
   const moves=stage.inspect().motions.filter(s=>s.startsWith('Play · '))

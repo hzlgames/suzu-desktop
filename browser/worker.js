@@ -267,7 +267,7 @@ async function activity(m,sender){
     if(state.reason)return {retry:state.retry||24000}
     const mode=modeFor(pref,state)
     const grant=mode==='cloud'?state.grant:''
-    if(!grant && !state.rana)return failure('roleHint')
+    if(!grant && !(state.localTopics||state.rana))return failure('roleHint')
     const comments=commentsFor(pref,state)
     async function allowed(){
       if(!active.has(m.id) || !await foreground(tabId,site,url) || !await granted(site))return false

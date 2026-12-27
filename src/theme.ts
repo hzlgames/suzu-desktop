@@ -25,8 +25,8 @@ export function resolvePalette(value:ThemeValue,auto:Palette):Palette{
   const p=typeof value==='string'?(value==='auto'?auto:colors[value]):value
   return {primary:p.primary,secondary:p.secondary,highlight:p.highlight,surface:p.surface,bubble:p.bubble,opacity:p.opacity}
 }
-export function sampleLine(roleId:string){
-  return roleId==='rana'?{text:copy.ranaZh,ja:copy.ranaJa}:{text:copy.fallbackZh,ja:copy.fallbackJa}
+export function sampleLine(greeting?:{text:string;ja?:string}){
+  return {text:greeting?.text||copy.fallbackZh,ja:greeting?.text?greeting.ja||'':copy.fallbackJa}
 }
 export function applyVars(vars:Record<string,string>){
   const root=document.documentElement

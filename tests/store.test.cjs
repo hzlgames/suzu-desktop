@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
@@ -58,25 +59,20 @@ test('persistent wardrobe, double import, text selection and role-specific histo
   assert.equal(db.role.active,'text')
   assert.throws(()=>db.update('role.remove',{id:'rana'}))
 })
-test('profile transfer excludes memory, conversation, credentials and source files',t=>{
-  const db=use(t)
-  db.seed([model],{3:true})
-  db.update('note.add',{role:'rana',text:'private note'})
-  db.append('rana',{text:'private question',answer:'private reply',mode:'ai',emotion:'happy'})
-  db.configure(db.state.ai,Buffer.from('private ciphertext'))
-  const card=db.exportRole()
-  assert.equal(/private|credentials|chat\/completions|\.moc|question/.test(card),false)
-  const serialized=structuredClone(db.state)
-  assert.throws(()=>db.importRole(card.replaceAll(model.id,'../bad')))
-  assert.deepEqual(db.state,serialized)
-  db.importRole(card)
-  assert.notEqual(db.role.id,'rana')
-  assert.equal(db.role.notes.length,0)
-  assert.equal(db.history(db.role.id).length,0)
-  assert.equal(db.role.prompt,serialized.characters[0].prompt)
-  assert.equal(db.role.looks[1].modelId,model.id)
-  assert.equal(db.role.active,db.role.looks[1].id)
-  assert.notEqual(db.role.looks[1].id,serialized.characters[0].active)
+test('outfit dyes only accept six supported regions and exact RGB hex values',()=>{
+  assert.deepEqual(appearance().dyes,{})
+  assert.deepEqual(appearance({dyes:{head:'#124abc', main:'#123', secondary:'#Ff00Ff', accent:'red',
+    socks:null, shoes:['#FFFFFF'], hair:'#123456', constructor:'#FF0000'}}).dyes,
+    {head:'#124ABC', secondary:'#FF00FF'})
+  const dyes={head:'#223344',main:'#000000',secondary:'#123456',accent:'#0000FF',socks:'#CCCCCC',shoes:'#FFFFFF'}
+  assert.deepEqual(appearance({dyes}).dyes,dyes)
+})
+test('native overrides are keyed by arbitrary safe IDs, independent of the quick slots',()=>{
+  const input=JSON.parse('{"__proto__":"#FF0000","Part42":"#aabbcc","@mesh/04":"#887766","constructor":"#999999","bad":"#ABC"}')
+  const look=appearance({partDyes:input,partNames:{Part42:'  纽扣  ',other:'',constructor:'oops',skip:9},parts:{Part42:0}})
+  assert.deepEqual(look.partDyes,{Part42:'#AABBCC','@mesh/04':'#887766'})
+  assert.deepEqual(look.partNames,{Part42:'纽扣'})
+  assert.equal(look.parts.Part42,0)
 })
 test('settings and imported parameters remain bounded; faulty updates roll back',t=>{
   const db=use(t)

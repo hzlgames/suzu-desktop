@@ -28,7 +28,7 @@ runtime/*
 *.exp3.json
 *.exp.json
 *.mtn
-*.suzu.json
+*.suzu.*
 live2d.min.js
 live2dcubismcore*.js
 *.zip

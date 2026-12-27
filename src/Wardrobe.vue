@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
-import {Check,Heart,FolderOpen,Search,Shirt,Shuffle,Palette,SlidersHorizontal,Type,X} from '@lucide/vue'
+import {Check,Heart,FolderOpen,Layers,Search,Shirt,Shuffle,Palette,Paintbrush,SlidersHorizontal,Type,X} from '@lucide/vue'
 import {role,draft,equipped,t,pictures,modelOf,ready,navigate,save,swap,clone,type Outfit} from './store'
 import {picId,inspecting,panelStage,rig,enqueue} from './preview'
 import copy from '../resources/extra.json'
@@ -21,8 +21,10 @@ const found=computed(()=>items.value.filter(o=>{
 }))
 watch(()=>role.value.id,()=>{selected.value='all';starred.value=false;search.value=''})
 watch(found,looks=>enqueue(looks),{immediate:true})
-function edit(){
+const startTab=ref<'fit'|'dye'|'parts'>('fit')
+function edit(tab:typeof startTab.value='fit'){
   if(!panelStage.value || !rig.value)return
+  startTab.value=tab
   draft.value=clone(equipped.value)
   inspecting.value=true
 }
@@ -36,9 +38,10 @@ function shuffle(){
   if(all.length)swap(all[Math.floor(Math.random()*all.length)])
 }
 function star(o:Outfit){save('look.favorite',{id:o.id})}
+function colors(o:Outfit){return [...new Set([...Object.values(o.look.partDyes||{}),...Object.values(o.look.dyes||{})])].slice(0,6)}
 </script>
 <template>
-  <Inspector v-if="inspecting && draft" />
+  <Inspector v-if="inspecting && draft" :start-tab="startTab" />
   <section v-else class="view" data-view="wardrobe">
     <header class="view-header">
       <h1>{{t.wardrobe.title}}<span class="meta">{{items.length}} {{g.wardrobeLabel}}</span></h1>
@@ -75,9 +78,12 @@ function star(o:Outfit){save('look.favorite',{id:o.id})}
               <div class="pill warm" v-else>{{t.library.missing}}</div>
               <div class="color-link" v-if="role.modelThemes?.[outfit.modelId]" :title="themeCopy.overridden"><Palette :size="14"/></div>
               <div class="equipped" v-if="equipped.id===outfit.id"><Check :size="13"/></div>
+              <div v-if="colors(outfit).length" class="dyed" title="已染色">
+                <i v-for="color in colors(outfit)" :key="color" :style="{backgroundColor:color}"></i>
+              </div>
             </div>
             <div class="caption"><span class="ellipsis">{{outfit.name}}</span>
-              <small class="ellipsis">{{!outfit.id.startsWith('outfit-')?g.saved:modelOf(outfit)?.version===3?'Our Notes':'GBP'}}</small>
+              <small class="ellipsis">{{!outfit.id.startsWith('outfit-')?g.saved:modelOf(outfit)?.version===3?'Cubism 3+':'Cubism 2'}}</small>
             </div>
           </button>
           <button class="star icon sm" :class="{liked:outfit.favorite}" :title="outfit.favorite?g.unstar:g.favorite" @click="star(outfit)"><Heart :fill="outfit.favorite?'currentColor':'none'"/></button>
@@ -87,12 +93,19 @@ function star(o:Outfit){save('look.favorite',{id:o.id})}
     <footer class="bar spread">
       <button class="btn plain sm" @click="save('look.select',{id:'text'})" v-if="equipped.id!=='text'"><Type/>{{t.extra.clearStage}}</button>
       <button class="btn plain sm" @click="navigate('library')" v-else><FolderOpen/>{{t.extra.install}}</button>
-      <button class="btn primary" @click="edit" :disabled="!panelStage||!rig" data-action="inspect"><SlidersHorizontal/>{{t.wardrobe.edit}}</button>
+      <div class="row">
+        <button class="btn" @click="edit()" :disabled="!panelStage||!rig" data-action="inspect"><SlidersHorizontal/>{{t.wardrobe.edit}}</button>
+        <button class="btn" @click="edit('parts')" :disabled="!panelStage||!rig" data-action="parts"><Layers/>部件</button>
+        <button class="btn primary" @click="edit('dye')" :disabled="!panelStage||!rig" data-action="dye"><Paintbrush/>染色</button>
+      </div>
     </footer>
   </section>
 </template>
 <style scoped>
+@media(max-width:990px){.bar .row{gap:5px}.bar .btn{padding-inline:8px}}
 .color-link{position:absolute;bottom:8px;right:8px;border-radius:50%;padding:5px;color:var(--accent);background:var(--card);box-shadow:var(--shadow)}
+.dyed{position:absolute;left:8px;top:9px;display:flex;padding:3px 4px;border-radius:14px;background:var(--card);box-shadow:var(--shadow)}
+.dyed i{width:11px;height:11px;border:1px solid var(--card);border-radius:50%}.dyed i+i{margin-left:-2px}
 .filters{padding:0 var(--pad) 17px}
 .dotted{height:38px;border-radius:11px}
 .segment button{padding:6px 13px}

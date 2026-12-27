@@ -1,38 +1,40 @@
 # Suzu 铃音
 
-| 下载 v0.5.7 | 解压后启动 |
+Suzu 是一款可以在 macOS 和 Windows 上使用的 Live2D 桌面伙伴。你可以给每位角色准备衣柜、提示词、互动台词、记忆和声音，切换角色时一起切换。聊天 AI 可以共用，也可以给每个人单独设置。
+
+| 下载 v0.6.2 | 解压后启动 |
 | --- | --- |
-| **[Mac 版 · Apple 芯片（arm64）](https://github.com/hzlgames/suzu-desktop/releases/download/v0.5.7/Suzu-v0.5.7-macOS-arm64.zip)** | 将 `Suzu.app` 拖入「应用程序」，双击打开。 |
-| **[Windows 版 · x64](https://github.com/hzlgames/suzu-desktop/releases/download/v0.5.7/Suzu-v0.5.7-Windows-x64.zip)** | 完整解压 ZIP，保留同目录下的文件，双击 `Suzu.exe`。 |
+| **[Windows 版 · x64](https://github.com/hzlgames/suzu-desktop/releases/download/v0.6.2/Suzu-v0.6.2-Windows-x64.zip)** | 保留整个文件夹，双击 `Suzu.exe`。 |
+| **[Mac 版 · Apple 芯片（arm64）](https://github.com/hzlgames/suzu-desktop/releases/download/v0.6.2/Suzu-v0.6.2-macOS-arm64.zip)** | 将 `Suzu.app` 拖入「应用程序」，双击打开。 |
 
-[发行说明](https://github.com/hzlgames/suzu-desktop/releases/tag/v0.5.7) · [SHA-256 校验文件](https://github.com/hzlgames/suzu-desktop/releases/download/v0.5.7/SHA256SUMS.txt) · Mac 版使用本地自签名，未经 Apple 公证。Windows 版未签名。
+[发行说明](https://github.com/hzlgames/suzu-desktop/releases/tag/v0.6.2) · [SHA-256 校验文件](https://github.com/hzlgames/suzu-desktop/releases/download/v0.6.2/SHA256SUMS.txt) · Mac 版使用本地自签名，未经 Apple 公证。Windows 版未签名。
 
-Suzu 是一款非官方 Live2D 桌面伙伴，内置要乐奈的角色设定和中日双语台词。你可以为不同角色设置独立记忆、造型和主题，让她跟随鼠标、回应摸头，或陪你一起看网页。
+## 第一次使用
 
-**首次启动时，Suzu 会进入文字模式。** 两个桌面版都无需安装 Node.js 或 Go，也无需 API 密钥就能体验离线对话。下载包不含角色模型、Live2D Core 运行库或语音包。
+下载的是应用框架。角色模板、Live2D 模型、运行库和语音包按需导入。无需安装开发工具。没有模型和密钥时可以先用「聊天」体验文字陪伴。
 
-## 让角色显示在桌面上
+1. **有模型**就把整个文件夹或普通 ZIP 拖入「模型库」，选角色或新建，确认换上。原文件留在原处。
+2. **收到朋友的角色包**就点「导入角色包」，选择 `.suzu.zip`，检查角色资料和模型后确认。无需解压。
+3. **出现运行库提示**就点「Live2D 运行库 → 安装运行库」。每个版本只装一次。运行库会执行代码，请核对许可、文件名和来源。
+4. **有单独的语音包**就点「语音 → 导入语音包」，选择 `.suzu-voice.zip`，确认要绑定的角色。无需解压。
 
-双击桌宠打开主面板，进入左侧「模型库」。先看模型文件的后缀，选对应的运行库。
+| 模型 | 安装哪个运行库 |
+| --- | --- |
+| Cubism 3 / 4 / 5，`.model3.json` + `.moc3` | [Live2D 官方 Cubism SDK for Web](https://www.live2d.com/en/sdk/download/web/) 的 ZIP 或其中的 `Core/live2dcubismcore.min.js` |
+| Cubism 2.1，`.model.json` + `.moc` | 自行准备合法、可信的旧版 `live2d.min.js` |
 
-| 模型版本 | 模型文件 | 需要安装的 Live2D Core |
-| --- | --- | --- |
-| Cubism 3 / 4 / 5 | `*.model3.json` 和 `*.moc3` | 官方 Web SDK 的 ZIP，或其中的 `Core/live2dcubismcore.min.js` |
-| Cubism 2.1 | `*.model.json` 和 `*.moc` | 自行准备来源可信、有权使用的旧版 `live2d.min.js` |
+左上角可以「切换角色」。在「模型库」按角色浏览、搜索、改名或批量整理。想直接管理文件，点「我的模型文件夹」，按 **角色名 / 模型名 / 模型文件** 放置。详细示例见[模型说明](models/README.md)。
 
-### 1. 安装运行库
+## 换电脑或分享角色
 
-1. 使用 Cubism 3 / 4 / 5 模型时，点击「Live2D Core」下的「前往官方 SDK」，或打开 [Live2D 官方下载页](https://www.live2d.com/en/sdk/download/web/)。阅读并同意许可条款后，下载 **Cubism SDK for Web**。旧版 2.1 模型可直接使用上表对应的 JS 文件。
-2. 回到「模型库」，点击「安装运行库」，选择 **SDK 的 ZIP**（无需解压）或对应的 Core JS 文件。运行库会作为代码执行，请核对文件名和来源后再确认安装。
-3. 窗口会自动刷新。回到「模型库」，确认对应版本显示「已就绪」。同一版本的运行库只需安装一次。
+在「角色 → 角色包」选当前或全部角色，点「导出 ZIP」。把这个文件复制到另一台电脑，打开「模型库 → 导入角色包」。同名会另存副本，相同模型会复用。
 
-### 2. 导入模型并换上
+- 包含角色资料、提示词、互动台词、绑定的模型文件、当前穿搭、造型参数、动作表情映射、收藏和配色绑定。未分配模型可选。语音包和手动记忆需要在导出和导入时分别勾选。
+- 不含聊天记录、密钥、请求头、AI 和语音服务配置、合成权重或运行库。角色包没有加密，请检查提示词和记忆中的个人信息，并确认有权分享模型和音频。
 
-1. 准备好有权使用的模型，保留清单、模型文件、PNG 贴图和动作等文件的原始目录结构。
-2. 如果拿到的是 **模型 ZIP**，点击「导入模型文件」选择它。如果已经解压，点击「导入文件夹」选择包含模型清单的完整文件夹。也可以把 ZIP 或文件夹拖进模型库。
-3. 在列表上方选好目标角色，点击模型旁的「添为角色造型」。已添加的造型直接点「换上」。显示「使用中」后，桌宠就会切换到这个模型。
+[查看发行记录](https://github.com/hzlgames/suzu-desktop/releases) · [操作指南](操作指南.md) · [运行库说明](runtime/README.md)
 
-如果模型旁仍显示「安装运行库」，请对照上表检查版本。如果模型没有出现在列表里，请检查贴图和清单是否齐全，查看模型库中的导入提示。更多细节见[模型目录说明](models/README.md)和[运行库说明](runtime/README.md)。
+「穿搭 → 染色」支持快捷调整头饰、衣服主色、辅色、点缀和鞋袜。也可直接点角色上的部件来调色，或在「穿搭 → 部件」中单独隐藏、显示、改名和调节不透明度。新导入的模型无需匹配角色预设，没有快捷色区时会直接显示模型部件。设置可以存为新造型，原贴图保持不变。
 
 在「主题配色」里，你可以从当前模型取色，自定义界面和气泡颜色，再将配色绑定到角色或模型。切换造型时会自动应用对应配色，也可以固定当前方案。
 
@@ -46,7 +48,7 @@ Suzu 是一款非官方 Live2D 桌面伙伴，内置要乐奈的角色设定和�
 
 打开「自主陪伴」，关闭安静模式，在支持视觉输入的模型下开启「屏幕识图」。桌宠可以看当前显示器的完整画面。时间、摸头、互动和新内容会增加兴趣值，兴趣越高，越可能接话。默认自然增加 60 点需要约 3 分钟，每轮上下浮动 25%。可以暂停、排除应用或核对刚才读到的图文。
 
-触发 AI 互动后，乐奈有看点就接着说，没看点就让模型即兴聊一句自己的事。只有连接或服务不可用时才用本机短句。遇到重复或无效回应时，最多追加一次纯文字闲聊请求，不重发画面。
+本机话题匹配支持所有角色。开启 AI 后，角色按自己的设定回应获准分享的内容。带有闲聊素材的模板还支持即兴闲聊与离线备用台词。
 
 桌宠右侧最上方的眼睛按钮，外圈显示当前兴趣值。点一下「一起看」或使用同名右键菜单，就能跳过等待，让她直接用气泡回应当前内容。
 
@@ -54,15 +56,15 @@ Suzu 是一款非官方 Live2D 桌面伙伴，内置要乐奈的角色设定和�
 
 ## 角色语音
 
-侧栏「语音」支持按角色配置本地语音包、Suzu 语音服务、原生 GPT-SoVITS v2 或自定义 HTTP 服务，支持独立字幕语言、实时打断和按振幅驱动口型。连接配置、请求模板及隐私说明见[语音指南](语音指南.md)。
+打开「语音」选择系统音色、导入独立语音包，或接入自己的语音服务。每位角色单独保存语言、声音、音量和语速。语音包离线播放固定台词，新内容需要实时合成。详见[语音指南](语音指南.md)。
 
-源码不包含私有音频、参考录音、权重和服务端环境。开发版从 resources/private/voices/rana 读取以日文原文的 UTF-8 SHA-256 命名的 WAV。私人打包时显式运行 npm run dist -- --voices 才会包含匹配固定台词的音频。运行 npm run test:voice 需要本机语音包和已启动的 Suzu 服务。无服务时可用 npm test 运行接口与播放策略测试。
+应用构建不读取个人音频、参考录音、权重或服务端环境。开发者可用 `npm run packs:voice` 从本机 `resources/private/voices/<角色标识>` 索引和配套示例模板制作独立文件，输出到 `.work/voice-packs`。运行 `npm run test:voice` 需要这些本地素材和已启动的 Suzu 服务。无外部服务时可用 `npm run test:voice -- --system-only` 验证系统音色和角色切换。
 
 ## AI 与隐私
 
-首次启动保留无需密钥的离线短句。首选在线服务为火山方舟的豆包 Character，支持中日双语、网页片段和图片。打开「AI 配置 → 豆包 · 首选」，填入方舟北京地域的 API Key，测试后保存。也可继续使用 DeepSeek、Qwen、OpenAI、Ollama 或自定义 OpenAI 兼容接口。使用外部服务可能产生费用。
+初次使用为离线短句。需要联网时，到「AI 配置」选「共用默认」或「仅当前角色」，选择服务并填写自己有权使用的模型 ID。新连接的模型名留空，切回已保存的连接会恢复上次选择。使用外部服务可能产生费用。
 
-豆包预设使用 `doubao-seed-character-260628`，默认关闭思考，打开视觉和 JSON 模式。程序不会主动切换旧配置，也不会在失败时把内容转发给别的云服务。更换接口或模型后，请在「自主陪伴」重新确认网页与屏幕授权。
+连接测试、聊天和陪看共用「JSON 输出」选项。自动适配和手动选择的区别见[操作指南](操作指南.md#ai-配置)。请求失败不会转发给其他云服务。更换接口、模型或切换到独立 AI 配置后，请在「自主陪伴」重新确认网页与屏幕授权。
 
 Chrome 和 Edge 用扩展补充正文、字幕与站点规则。打开「网页 AI 陪伴」和「屏幕识图」后，在允许的网站上，自动接话和「一起看」会把网页片段与一张整屏截图放进同一次请求。「自主陪伴 → 这次陪看」会显示上次网页请求是否带图。扩展内手动提问可点「附上网页截图」预览当前标签页。支持排除网站或只做本地陪看。AI 陪伴会附带当前角色的设定、可用示例和已保存的手动记忆，不带历史聊天或上次截图。请求可能计费，处理私密内容时可从托盘暂停。自动读取的文字、截图和回应均不写入聊天记录。
 
@@ -92,8 +94,9 @@ npm start
 - 扩展联调需先执行 `npm run build:native`、`npm run build`、`npx playwright install chromium`，再运行 `npm run test:browser`，过程使用隔离配置与本机模拟服务。
 - `npm run test:companion` 按实际经过的时间，验证同一页连续陪看与去重。`node scripts/screen-probe.cjs` 显式检查本机签名包的真实取景，只输出尺寸和耗时等元数据。
 - `node scripts/credentials-smoke.cjs .work/上一版目录 release` 在隔离配置中用测试值验证两个新版签名包之间的凭据兼容性，不读取个人配置。两个目录都需要包含新版独立凭据组件。
-- `npm run pack:mac` 与 `npm run pack:win` 仅用于本机测试打包，打包前需执行 `npm run build:native`。若本机 `runtime/` 存在对应 Core 会一起进入包，请勿分发私人测试包。
-- `npm run dist` 为私人开发环境使用的固定模型集打包脚本，依赖本地专用材料，普通克隆无需使用。
+- `npm run pack:mac` 与 `npm run pack:win` 仅用于本机测试打包，打包前需执行 `npm run build:native`。所有构建均排除个人模型、角色模板、运行库和语音包。
+- `npm run test:library` 在两套临时配置间验证导入、改名、共享、迁移和重启。开发环境已装 Core 时用环境变量 `SUZU_TEST_IMPORT` 指向自行准备的一个 Cubism 3 模型文件夹。
+- `npm run dist -- --output .work/clean` 在配置了签名身份和原生工具链的 Mac 上构建纯框架双平台包，并检查 ZIP、资源清单和签名。
 
 ### 本机 macOS 签名
 
@@ -111,12 +114,14 @@ macOS 本地自签名应用的钥匙串权限还可能取决于程序的 CDHash�
 | `electron/data.cjs` | SQLite 本地数据层 |
 | `electron/library.cjs` | 模型导入与管理 |
 | `electron/chat.cjs`、`electron/dialogue.cjs` | 对话请求与台词调度 |
-| `electron/rana.cjs` | 要乐奈预设映射 |
+| `electron/catalog.cjs`、`electron/collections.cjs` | 按角色管理模型与可选文件名识别 |
+| `electron/folders.cjs`、`electron/transfer.cjs` | 可读目录、角色包导出与导入 |
+| `electron/lines.cjs`、`electron/voice.cjs`、`electron/system-speech.cjs` | 角色台词、语音选择和系统合成 |
 | `electron/preload.cjs` | 渲染进程预加载桥接 |
 | `src/Pet.vue` | Vue 3 + TypeScript + Vite 透明桌宠窗口 |
 | `src/Panel.vue` | Vue 3 + TypeScript + Vite 主面板 |
 | `src/live/` | 双代 Live2D 模型 WebGL 渲染实现 |
-| `resources/personas/rana.json`、`resources/personas/rana.ja.json` | 要乐奈人格配置、中文离线台词及对应日文 |
+| `resources/personas/`、`scripts/persona-source.cjs` | 通用浏览话题及本地制作角色包使用的示例数据。示例模板仅用于制作和测试 |
 | `src/ThemeView.vue`、`electron/themes.cjs`、`resources/palettes.json` | 主题配色 |
 | `resources/ui.json` | 界面标签文案 |
 

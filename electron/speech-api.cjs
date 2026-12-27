@@ -1,6 +1,7 @@
 'use strict'
 const {parseHeaders}=require('./dialogue.cjs')
 const {assert,cap,cut}=require('./data.cjs')
+const {banks}=require('./personas.cjs')
 const defaults=require('../resources/voice.json')
 
 const fields=new Set(['text','character','voice','language','style','speed','emotion','model'])
@@ -36,24 +37,28 @@ function template(raw,values,method){
   return result
 }
 function config(input,role='rana',installed=false){
-  const src={...defaults,...input}
+  const known=Object.hasOwn(banks,role)
+  const localDefault=!known && !input?.provider?{provider:'system',mode:'live',language:'zh',style:'neutral'}:{}
+  const src={...defaults,style:banks[role]?.style||'neutral',...localDefault,...input}
   const style=['neutral','soft','deadpan'].includes(src.style)?src.style:'deadpan'
-  const provider=['custom','gpt'].includes(src.provider)?src.provider:'suzu'
-  const {url,local}=address(src.endpoint)
+  const provider=['custom','gpt','system','suzu'].includes(src.provider)?src.provider:'system'
+  assert(provider!=='suzu' || known,'此语音服务需要当前角色已导入对应的语音模板。请为当前角色选择系统音色或其他服务。')
+  const system=provider==='system'
+  const {url,local}=system?{url:{href:''},local:true}:address(src.endpoint)
   const method=provider!=='suzu' && src.method==='GET'?'GET':'POST'
-  const body=bound(src.body,12000),response=bound(src.response,160)
+  const body=system?'':bound(src.body,12000),response=system?'':bound(src.response,160)
   const language=src.language==='zh'?'zh':'ja'
-  const mode=['pack','live'].includes(src.mode)?src.mode:'hybrid'
-  if(provider!=='suzu'){
+  const mode=src.mode==='pack'?'pack':src.mode==='live'||!known||language!=='ja'?'live':'hybrid'
+  if(!system && provider!=='suzu'){
     template(body,{},method)
     assert(!response || /^[\w-]+(?:\.[\w-]+)*$/.test(response),'请填写音频的 JSON 字段路径。')
   }
-  const enabled=flag(input?.enabled,installed && role==='rana')
+  const enabled=flag(input?.enabled,installed && known)
   const remote=src.remote===true && !local
   assert(local || remote || mode==='pack' || !enabled,'请先确认允许将角色台词发送至该语音服务。')
-  const character=cut(src.character,96)||role
-  const voice=cut(src.voice,160)||character
-  return {enabled,mode,language,style,provider,endpoint:url.href,remote,character,voice,model:cut(src.model,160),
+  const character=provider==='suzu'||system?role:cut(src.character,96)
+  const voice=provider==='suzu'?character:cut(src.voice,160)
+  return {enabled,mode,language,style,provider,endpoint:url.href,remote,character,voice,model:system?'':cut(src.model,160),
     method,body,response,volume:Math.round(cap(src.volume,0,100,80)),speed:Math.round(cap(src.speed,.75,1.35,1)*100)/100,
     timeout:Math.round(cap(src.timeout,3,60,18)),lips:flag(src.lips,true),
     interaction:flag(src.interaction,true),reply:flag(src.reply,true),companion:flag(src.companion,true)}
@@ -88,6 +93,7 @@ function normalizeAuth(key='',headers=''){
   return {key,headers}
 }
 async function request(cfg,text,emotion,auth,signal){
+  assert(cfg.provider!=='system','INVALID')
   const {url,local}=address(cfg.endpoint)
   assert(local || cfg.remote,'请先允许将台词发送到此地址。')
   const custom=cfg.provider!=='suzu'

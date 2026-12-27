@@ -1,7 +1,6 @@
 'use strict'
 
-// Private, offline unpacked builds. Only explicitly selected source files and
-// the pinned local model manifests below can enter the staging directory.
+// Every distribution is framework-only. Roles and voice archives are imported locally.
 const fs = require('node:fs')
 const path = require('node:path')
 const {parseArgs} = require('node:util')
@@ -16,14 +15,12 @@ const yauzl = require('yauzl')
 const notices = require('./notices.cjs')
 const pkg = require('../package.json')
 const signing = require('./sign-mac.cjs')
-const {known} = require('../electron/assets.cjs')
 const browser = require('../resources/bridge.json')
-const {lines,filename}=require('../electron/voice.cjs')
-
 const root = path.resolve(__dirname, '..')
 const work = path.join(root, '.work')
-const mac = 'Suzu-macOS-arm64'
-const win = 'Suzu-Windows-x64'
+const prefix='Suzu-v'+pkg.version
+const mac = prefix+'-macOS-arm64'
+const win = prefix+'-Windows-x64'
 const targets = [mac, win]
 const hash = data => createHash('sha256').update(data).digest('hex')
 const line = (sum, file) => sum + '  ' + file + '\n'
@@ -33,38 +30,6 @@ const guideFiles = {
   '语音指南.md': '语音指南.md',
   'models/README.md': 'models/README.md',
   'runtime/README.md': '运行库.md',
-}
-
-// SHA-256 over sorted relative names and their file digests. Extra files in
-// a model folder are ignored, including files with an allowed extension.
-const pins = {
-  'gbp-rana': {
-    '038_birthday_2024_ssr': '3030fecd642550e2661ffb1d525311bcafe36973123f062a9696f7bd69cc9f47',
-    '038_casual-2023': 'a511711c4ad3a7c1b2322fae1c0387cff7b84815f53d5993b4e2d3fa6e3b00bd',
-    '038_collabo_a_ur': 'b2a83e41c2c8c00b1673a30b840bbbda70c0c9ccebe44dc4e0917980546ba29a',
-    '038_dream_festival_3_ur': 'a67d35cc9e8c9367813fb09d60272a0919888c67fceb9f76b22c62e37c975d4c',
-    '038_live_default': '0cff1ada38e2d9e5a5cae64b7784f6ba57ba6b56e71a18fccde4bf755c9a7af2',
-    '038_live_event_235_sr': '069a34b606771c598d1b23d0ea0fcb978f8a8975d0992909877c628b05064609',
-    '038_live_event_240_ur': 'dae72da90753f49e19319429a46a45a0f7643992897ead4fca0d4791f487a27f',
-    '038_live_event_250_sr': '12355ef50f7a5cbd48fbe591ab4f5ec3a3cd7ae9e898b468a8f98837bd7f17c2',
-    '038_live_event_286_ur': 'fd19934a50a6e1381da0504889abb72315fd56226363dffb06ea0ac6df5dde4e',
-    '038_live_event_287_ssr': '8a268d57393ad440901dcb2d42452c7eb588580e5086795b5570b1d765440cfe',
-    '038_live_event_297_sr': 'bde2c26d7ab2db921a192300be2359dbee84cc29eba85be7241f948ca24c67f2',
-    '038_live_event_307_ur': '84ef0c46fdc989d0f8efd8c6ede24bfb743c0b625a89f85b1b1f0b89f8f82c0e',
-    '038_live_sr_01': '205a101b280f1e88fa7e958714d2335b4eb768469908e268cf065e9ce2c01408',
-    '038_school_summer-2023': '563a47185fd4e12f7895fa684d88df5d4c5e516a4e31ccd54e2b6d41115259d7',
-    '038_school_winter-2023': '9554302605ab7eac9ea903f2a8eebf3d042250a2b0d3af5134ca7bcf1b4696f2',
-  },
-  'ournotes-rana': {
-    'adv_live2d_rana_003_casual_spring_01': '0db47663360a0263e1bf890232c8e897c2fbe8f7af5c45faeb6f4c286564cbf9',
-    'adv_live2d_rana_003_casual_winter_01': 'df258a08a3dc560afef078d1d60a35ae238d63ffc5d24e8532edda6ef5aa1406',
-    'adv_live2d_rana_003_casual_winter_01_outer': '902041622e845aecdee9451dfe2cb89434cb2cec5a8d323516ecc6b2b525f8a6',
-    'adv_live2d_rana_003_halloween_01': '8443e7c8d023061fe3a48707b0043caeeeeb91d1c8735d4ede9af20d4252ff4f',
-    'adv_live2d_rana_003_live_01': 'ecabd84df3ee923141ffe35a825ce0bb4f74d4c9e50822a810e33307ad9b6af5',
-    'adv_live2d_rana_003_school_summer_jhs': '2118ad7dbff322bf1b59a20657ac69ff2efb07aea96044aa5cc5b40a8232714f',
-    'adv_live2d_rana_003_school_winter_jhs': '296cb37544fded709ad4ef4505c0d24941abbeaea123453fa0f41b3920da0c57',
-    'live2d_rana_003_live_01': 'd36e6104cdc99445be6ff9c8d84a6caa73249b57444bf343eff91800aedeedc7',
-  },
 }
 
 function run(exe, args, cwd, capture = false) {
@@ -88,48 +53,6 @@ function write(base, rel, bytes) {
   fs.writeFileSync(file, bytes, {flag: 'wx'})
 }
 
-function modelFiles(base, destinations = []) {
-  const included = new Set()
-  for (const [collection, models] of Object.entries(pins)) {
-    const modern = collection === 'ournotes-rana'
-    for (const [name, pin] of Object.entries(models)) {
-      const prefix = 'models/' + collection + '/' + name + '/'
-      const entry = name + (modern ? '.model3.json' : '.model.json')
-      const manifest = read(base, prefix + entry)
-      const doc = JSON.parse(manifest)
-      const refs = modern ? doc.FileReferences : doc
-      const files = new Set()
-      function include(file, pattern) {
-        assert(typeof file === 'string' && pattern.test(file), 'Unexpected model asset in ' + prefix)
-        files.add(file)
-      }
-      include(modern ? refs.Moc : refs.model, /^[\w-]+\.moc3?$/)
-      for (const texture of refs.Textures || refs.textures) include(texture, /^textures\/texture_\d+\.png$/)
-      for (const key of ['Physics', 'DisplayInfo', 'physics']) {
-        if (refs[key]) include(refs[key], /^[\w-]+\.(?:cdi3|physics3?)\.json$/)
-      }
-      for (const exp of refs.Expressions || refs.expressions || []) {
-        include(exp.File || exp.file, /^expressions\/[\w-]+\.exp3?\.json$/)
-      }
-      for (const move of Object.values(refs.Motions || refs.motions).flat()) {
-        include(move.File || move.file, /^motions\/[\w-]+\.(?:motion3\.json|mtn)$/)
-      }
-      const digest = createHash('sha256')
-      const batch = []
-      for (const rel of [entry, ...files].sort()) {
-        const asset = rel === entry ? manifest : read(base, prefix + rel)
-        digest.update(rel + '\0' + hash(asset) + '\n')
-        included.add(prefix + rel)
-        batch.push([prefix + rel, asset])
-      }
-      assert.equal(digest.digest('hex'), pin, 'Pinned local model changed: ' + name)
-      for (const out of destinations) for (const [rel, asset] of batch) write(out, rel, asset)
-    }
-  }
-  assert.equal(included.size, 1440)
-  return included
-}
-
 const assetRef = /["'\x60(\s](?:(?:\.\/)?assets\/|\.\/)?([\w.-]+-[\w-]{8}\.(?:js|css|svg|png|webp|woff2|wasm))(?=["'\x60)])/g
 const commonJS = /(?:^|[^.\w])require\(\s*['"]([^'"]+)['"]\s*\)/gm
 const nodeFiles = {
@@ -151,26 +74,7 @@ function traverseVite(get) {
   assert(pending.size > 4, 'No renderer chunks found')
   return pending
 }
-// Only the curated WAVs, never a server, reference files, logs or credentials.
-function voicePack(base,stage){
-  const files=[]
-  for(const ja of lines.keys()){
-    const rel='voices/rana/'+filename(ja)
-    const data=read(base,rel)
-    assert(data.length>8000 && data.length<1024*1024 && data.toString('ascii',0,4)==='RIFF' &&
-      data.toString('ascii',8,12)==='WAVE' && data.readUInt32LE(24)===32000 &&
-      data.readUInt16LE(22)===1 && data.readUInt16LE(34)===16 && data.readUInt32LE(4)+8===data.length,rel)
-    if(stage)write(stage,rel,data)
-    files.push([rel,hash(data)])
-  }
-  if(!stage){
-    assert.deepEqual(fs.readdirSync(path.join(base,'voices')),['rana'])
-    assert.deepEqual(fs.readdirSync(path.join(base,'voices','rana')).sort(),[...lines.keys()].map(filename).sort())
-  }
-  console.log('Rana · deadpan:',files.length,'verified speech clips')
-  return hash(JSON.stringify(files))
-}
-function projectSnapshot(stage, bundle, voices) {
+function projectSnapshot(stage, bundle) {
   // Build both platforms from the same snapshot even if the editor or Vite
   // updates a source file while the first package is being signed.
   const config = structuredClone(pkg)
@@ -178,18 +82,11 @@ function projectSnapshot(stage, bundle, voices) {
   assert.equal(config.productName, 'Suzu')
   config.build.electronVersion = pkg.devDependencies.electron
   config.build.mac.notarize = false
-  // Copy the curated 23-model snapshot before code signing, never the unrestricted inbox.
-  config.build.mac.extraResources.push({from: 'models', to: 'models', filter: ['**/*']})
-  if(voices){
-    voicePack(path.join(root,'resources/private'),stage)
-    config.build.extraResources.push({from:'voices',to:'voices',filter:['rana/*.wav']})
-  }
   for(const file of ['Go-LICENSE.txt','suzu-reader','suzu-reader.exe','suzu-focus.node','suzu-focus.exe','suzu-credentials',...browser.files.map(f=>'Suzu-Browser/'+f)]){
     const rel='integrations/'+file
     write(stage,rel,read(root,rel))
     if(file.startsWith('suzu-'))fs.chmodSync(path.join(stage,rel),0o755)
   }
-  modelFiles(root, [stage])
   assert.equal(config.build.mac.identity, null)
   assert.equal(config.build.afterPack, './scripts/sign-mac.cjs')
   write(stage, 'scripts/sign-mac.cjs', read(root, 'scripts/sign-mac.cjs'))
@@ -214,12 +111,6 @@ function projectSnapshot(stage, bundle, voices) {
       const rel = 'node_modules/' + module + '/' + file
       write(stage, rel, read(root, rel))
     }
-  }
-  for (const [name, checksum] of Object.entries(known)) {
-    const rel = 'runtime/' + name
-    const bytes = read(root, rel)
-    assert.equal(hash(bytes), checksum, 'Unexpected runtime: ' + name)
-    write(stage, rel, bytes)
   }
   traverseVite(file => {
     const bytes = read(root, file)
@@ -365,17 +256,14 @@ function checkClosure(files) {
     for (const name of list) allowed.add('node_modules/' + module + '/' + name)
   }
   assert.deepEqual(new Set(files.keys()), allowed, 'Unexpected or missing ASAR content')
-  const names = JSON.parse(files.get('resources/ui.json')).looks.names
-  for (const group of Object.values(pins)) {
-    for (const name of Object.keys(group)) assert(Object.hasOwn(names, name), 'Missing wardrobe preset: ' + name)
+  for(const name of files.keys()){
+    assert(!/\.(?:wav|moc3?|safetensors|ckpt|pth|suzu-voice\.zip)$/i.test(name),name)
+    if(name.startsWith('resources/personas/'))assert.equal(name,'resources/personas/browse.json')
   }
 }
 
-function inspectArchive(folder, target, voices) {
+function inspectArchive(folder, target) {
   const res = path.join(folder, target === mac ? 'Suzu.app/Contents/Resources' : 'resources')
-  const hasPack=fs.existsSync(path.join(res,'voices'))
-  if(voices)assert(hasPack,'Missing voice pack')
-  const speech=hasPack?voicePack(res):''
   const file = path.join(res, 'app.asar')
   const files = new Map()
   for (const name of asar.listPackage(file)) {
@@ -421,17 +309,15 @@ function inspectArchive(folder, target, voices) {
   }
   assert.equal(license.sha256, hash(files.get('resources/licenses/' + notices.file)))
   assert.equal(license.sha256, hash(read(folder, notices.file)))
-  assert.deepEqual(fs.readdirSync(path.join(res, 'runtime')).sort(), Object.keys(known).sort())
-  for (const [name, checksum] of Object.entries(known)) {
-    assert.equal(hash(read(res, 'runtime/' + name)), checksum, name)
-  }
+  for(const name of ['runtime','models','voices','private'])assert(!fs.existsSync(path.join(res,name)),name)
+  assert.equal(meta.version,pkg.version)
   const header = hash(asar.getRawHeader(file).headerString)
   const fingerprint = hash(JSON.stringify([...files.keys()].sort().map(rel => [rel, hash(files.get(rel))])))
   const icon = files.get('resources/icon.ico')
   const macIcon = hash(files.get('resources/icon.icns'))
   asar.uncache(file)
-  console.log(target + ' ASAR: ' + files.size + ' files, ' + license.entries.length + ' notices, both local runtimes')
-  return {meta, header, fingerprint, icon, macIcon, speech}
+  console.log(target + ' ASAR: ' + files.size + ' files, ' + license.entries.length + ' notices, no templates, models, Core or voice packs')
+  return {meta, header, fingerprint, icon, macIcon}
 }
 
 function zipFolder(out, target) {
@@ -454,19 +340,15 @@ async function digestStream(stream, expectedCRC) {
 
 function inventory(folder, target) {
   const files = new Map()
-  const bundle = target === mac ? 'Suzu.app/Contents/Resources/' : ''
-  const accepted = modelFiles(path.join(folder, bundle))
   function scan(prefix) {
     for (const item of fs.readdirSync(path.join(folder, prefix), {withFileTypes: true})) {
       // Finder may add these *after* packaging. They are never accepted in a ZIP.
       if (item.name === '.DS_Store' && item.isFile()) continue
       const rel = prefix + item.name
+      assert(!['models','voices','private','runtime'].includes(item.name.toLowerCase()),rel)
+      assert(!/^(live2d\.min|live2dcubismcore.*)\.js$|\.(?:wav|mp3|flac|ogg|m4a|moc3?|mtn|model3?\.json|exp3?\.json|motion3\.json|sqlite3?|db|pem|key|p12|safetensors|ckpt|pth)$/i.test(item.name),rel)
       if (item.isDirectory()) {scan(rel + '/');continue}
       assert(!item.name.startsWith('.'), 'Unexpected hidden file: ' + rel)
-      if (target === mac) assert(!rel.startsWith('models/'), 'Unexpected sidecar: ' + rel)
-      if (rel.startsWith(bundle + 'models/') && rel !== 'models/README.md') {
-        assert(accepted.delete(rel.slice(bundle.length)), 'Unlisted model asset: ' + rel)
-      }
       if (item.isSymbolicLink()) {
         assert(target === mac && rel.startsWith('Suzu.app/Contents/Frameworks/'), 'Unexpected symlink: ' + rel)
         const link = fs.readlinkSync(path.join(folder, rel))
@@ -477,7 +359,6 @@ function inventory(folder, target) {
     }
   }
   scan('')
-  assert.equal(accepted.size, 0)
   return files
 }
 
@@ -517,18 +398,18 @@ async function inspectZip(out, target, scratch) {
   return line(sum, target + '.zip')
 }
 
-async function inspect(out, scratch, create, voices) {
+async function inspect(out, scratch, create) {
   let baseline
   let checksums = ''
   for (const target of targets) {
     const folder = path.join(out, target)
-    const archive = inspectArchive(folder, target, voices)
+    const archive = inspectArchive(folder, target)
     if (target === mac) {
       inspectMac(folder, archive)
-      baseline = archive.fingerprint + archive.speech
+      baseline = archive.fingerprint
     } else {
       inspectWindows(folder, archive)
-      assert.equal(archive.fingerprint + archive.speech, baseline, 'Platform packages disagree on application content')
+      assert.equal(archive.fingerprint, baseline, 'Platform packages disagree on application content')
     }
     if (create) zipFolder(out, target)
     const sum = await inspectZip(out, target, scratch)
@@ -569,11 +450,11 @@ function install(out, dest) {
 
 async function main() {
   const {values: flags} = parseArgs({options: {
-    'skip-build': {type: 'boolean'}, 'verify-only': {type: 'boolean'}, voices:{type:'boolean'},
+    'skip-build': {type: 'boolean'}, 'verify-only': {type: 'boolean'}, clean:{type:'boolean'},
     output: {type: 'string', default: 'release'}, help: {type: 'boolean'},
   }})
   if (flags.help) {
-    console.log('npm run dist -- [--skip-build | --verify-only] [--voices] [--output .work/<name>]')
+    console.log('npm run dist -- [--skip-build | --verify-only] [--clean] [--output .work/<name>]')
     return
   }
   assert.equal(process.platform, 'darwin', 'Build and verify these two local bundles on macOS')
@@ -586,7 +467,7 @@ async function main() {
   const scratch = fs.mkdtempSync(path.join(work, 'package-'))
   try {
     if (flags['verify-only']) {
-      await inspect(destination, scratch, false, flags.voices)
+      await inspect(destination, scratch, false)
     } else {
       if (!flags['skip-build']) {
         run('npm', ['run', 'build:native'], root)
@@ -595,20 +476,20 @@ async function main() {
       const source = path.join(scratch, 'app')
       const out = path.join(scratch, 'deliverables')
       const licenses = notices.collect()
-      projectSnapshot(source, licenses, flags.voices)
+      projectSnapshot(source, licenses)
       build(source, out)
       const folders = targets.map(target => path.join(out, target))
-      modelFiles(source, [path.join(out, win)])
       for (const [from, to] of Object.entries(guideFiles)) {
         if (!fs.existsSync(path.join(root, from))) continue
         const doc = read(root, from)
         for (const dest of folders) {
-          const document = path.basename(dest) === mac && from === 'models/README.md' ? '模型说明.md' : to
-          write(dest, document, doc)
+          const document = from === 'models/README.md' ? '模型说明.md' : to
+          const linked=doc.toString().replaceAll('](models/README.md)','](模型说明.md)').replaceAll('](runtime/README.md)','](运行库.md)')
+          write(dest, document, linked)
         }
       }
       for (const dest of folders) write(dest, notices.file, licenses[notices.file])
-      await inspect(out, scratch, true, flags.voices)
+      await inspect(out, scratch, true)
       install(out, destination)
     }
     console.log('Verified local bundles:', destination)

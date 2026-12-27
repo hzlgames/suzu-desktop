@@ -1,0 +1,14 @@
+{
+  "regions": {
+    "head": "头饰",
+    "main": "衣服 · 主色",
+    "secondary": "衣服 · 辅色",
+    "accent": "衣服 · 点缀",
+    "socks": "袜子",
+    "shoes": "鞋子"
+  },
+  "colors": [
+    "#F9E8DC", "#EFB1B7", "#E88A83", "#BE485F", "#EBAB65", "#F0D58A", "#B9CE8A", "#79B59E",
+    "#65B9C5", "#88ABDE", "#42639C", "#9B83CA", "#D6BCE4", "#FFFFFF", "#9293A0", "#282735"
+  ]
+}

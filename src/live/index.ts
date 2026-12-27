@@ -147,6 +147,15 @@ export async function createLive(
     inspect() {
       return disposed ? { params: [], parts: [], expressions: [], motions: [] } : scene.driver.inspect()
     },
+    dyePalette() {
+      return disposed || restoring || stopped ? {} : scene.surface.dyePalette()
+    },
+    partPalette() {
+      return disposed || restoring || stopped ? {} : scene.surface.partPalette()
+    },
+    pickParts(x, y) {
+      return disposed || restoring || stopped ? [] : scene.surface.pickParts(x,y)
+    },
     snapshot() {
       if (disposed || restoring || stopped) return ''
       // The GL drawing buffer is preserved for alpha hit tests. Redraw without advancing

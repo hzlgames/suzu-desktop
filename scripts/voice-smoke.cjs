@@ -1,6 +1,6 @@
 'use strict'
-// Private pack + running local service. This test has its own profile and local
-// chat fixture. Mute only the test renderer, preserving its Web Audio graph.
+// --system-only works without the optional private voice pack or service.
+// Use a temporary profile and mute only the test renderer.
 const {_electron}=require('playwright')
 const fs=require('node:fs')
 const path=require('node:path')
@@ -27,6 +27,119 @@ async function until(fn,label,max=15000){
   }
   throw Error('Timeout: '+label)
 }
+async function roleTests({p,pet,api,state,play,silent}){
+  const original=await state()
+  const ai={...original.ai,preset:'openai',base:api.base,model:'qa-default',vision:false}
+  await call(p,'ai.configure',{ai,scope:'default',owner:original.current})
+  await call(p,'save',{action:'role.add',body:{owner:original.current,name:'Voice QA'}})
+  await silent()
+  const other=await state()
+  assert.equal(other.voice.enabled,false)
+  assert.equal(other.voice.count,0)
+  assert.equal(other.voice.provider,'system')
+  assert.equal(other.aiSettings.scope,'default')
+  assert.equal(other.ai.model,'qa-default')
+  const select=async(owner,id)=>call(p,'save',{action:'role.select',body:{owner,id}})
+  await p.click('[data-page=voice]')
+  await p.waitForSelector('[data-system-voice]')
+  assert.equal(await p.locator('select[aria-label="服务类型"] option[value=suzu]').count(),0)
+  const voices=await call(p,'voice.system')
+  const local=voices.find(v=>v.language==='zh')||voices[0]
+  if(local){
+    await p.locator('select[aria-label="配音语言"]').selectOption(local.language)
+    await p.locator('[data-system-voice]').selectOption(local.name)
+    await p.getByRole('switch',{name:'启用语音',exact:true}).click()
+    await p.click('[data-test-voice]')
+    await p.waitForSelector('.voice-view .result',{timeout:24000})
+    await p.click('[data-save-voice]')
+    await until(async()=>{const {voice}=await state();return voice.enabled && voice.voice===local.name},'save system voice')
+    await signal(p,'react','pat')
+    await play('live')
+    await silent()
+    const petState=await call(pet,'state')
+    assert.equal(petState.aiSettings,undefined)
+    assert.equal(petState.voice.presets,undefined)
+    assert.equal(petState.voice.voice,undefined)
+    assert(!JSON.stringify(petState).includes(api.base))
+    console.log('✓ installed system voice, decoded local WAV and interaction')
+  }else{
+    await p.locator('.voice-view .consent').waitFor()
+    assert(await p.locator('[data-audition=live]').isDisabled())
+    console.log('✓ no installed voice for either language, setup guidance visible')
+  }
+  await p.screenshot({path:path.join(output,'system-voice.png'),scale:'css'})
+  await p.click('[data-page=connect]')
+  const save='[data-view=connect] .view-header .primary'
+  await p.click('[data-ai-scope=role]')
+  assert.equal(await p.inputValue('[data-ai=model]'),'')
+  await p.fill('[data-ai=model]','qa-other')
+  await p.click(save)
+  await until(async()=>(await state()).ai.model==='qa-other','independent model')
+  await select(other.current,original.current)
+  await p.waitForSelector('[data-ai-scope=default][aria-pressed=true]')
+  assert.equal(await p.inputValue('[data-ai=model]'),'qa-default')
+  assert.equal((await state()).voice.provider,original.voice.provider)
+  await select(original.current,other.current)
+  await p.waitForSelector('[data-ai-scope=role][aria-pressed=true]')
+  assert.equal(await p.inputValue('[data-ai=model]'),'qa-other')
+  if(local)assert.equal((await state()).voice.voice,local.name)
+  await p.click('[data-ai-scope=default]')
+  await p.click(save)
+  await until(async()=>(await state()).aiSettings.scope==='default','inherit shared model')
+  await p.click('[data-ai-scope=role]')
+  assert.equal(await p.inputValue('[data-ai=model]'),'qa-other')
+  await p.click('[data-ai-scope=default]')
+  console.log('✓ roles retain distinct voices, private AI settings and shared default')
+}
+async function importOne({app,p,state,files},key){
+  await app.evaluate(({dialog},file)=>{
+    dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})
+    dialog.showMessageBox=async()=>({response:0})
+  },files[key])
+  await p.click('[data-page=voice]')
+  await p.click('[data-pack-import]')
+  const imported=await until(async()=>{const s=await state();return s.voice.bank===key && s.voice.count && s},'import '+key)
+  assert.equal(imported.voice.mode,'pack')
+  assert.equal(imported.voice.enabled,true)
+  await p.waitForSelector('[data-mode=pack][aria-pressed=true]')
+  await p.click('[data-mode=hybrid]')
+  await p.click('[data-save-voice]')
+  await until(async()=>(await state()).voice.mode==='hybrid','set hybrid')
+  await p.locator('[data-pack-import]:enabled').waitFor()
+}
+async function templateTests({app,p,state,play,pet,files}){
+  const banks=require('./persona-source.cjs')
+  const hashes=new Set()
+  for(const key of ['tomori','anon','soyo','taki']){
+    const name=banks[key].persona.name
+    await importOne({app,p,state,files},key)
+    const result=await until(async()=>{const s=await state();return s.voice.bank===key && s},'select '+key)
+    assert.equal(result.voice.character,key)
+    assert.equal(result.examples.length,15)
+    assert.equal(result.voice.count,167)
+    assert.equal(result.voice.enabled,true)
+    assert.equal(result.voice.style,banks[key].style)
+    await p.click('[data-page=voice]')
+    await p.locator('select[aria-label="服务类型"] option[value=suzu]').waitFor({state:'attached'})
+    assert((await p.locator('select[aria-label="服务类型"] option[value=suzu]').innerText()).includes(name))
+    const cfg={owner:result.current,config:result.voice}
+    const clip=await call(p,'voice.preview',{...cfg,pack:true})
+    assert.equal(clip.source,'pack')
+    hashes.add(require('node:crypto').createHash('sha256').update(Buffer.from(Object.values(clip.bytes))).digest('hex'))
+    await signal(p,'react','pat')
+    await play('pack')
+    await p.click('[data-test-voice]')
+    await p.waitForSelector('.voice-view .result',{timeout:24000})
+    const message=await p.locator('.voice-view .result').innerText()
+    assert.match(message,/合成成功/)
+    await p.screenshot({path:path.join(output,key+'.png'),scale:'css'})
+    console.log('✓ '+name+' · '+message)
+    await call(p,'chat.send',{owner:result.current,text:'今天天气怎么样？'})
+    await play('live')
+    assert.equal((await call(pet,'state')).current,result.current)
+  }
+  assert.equal(hashes.size,4)
+}
 async function main(){
   fs.mkdirSync(output,{recursive:true})
   let app,p,pet
@@ -35,7 +148,7 @@ async function main(){
   try{
     app=await _electron.launch({
       args:[...(binary?['--user-data-dir='+profile]:[path.resolve('.')]),'--panel','--mute-audio'],
-      timeout:35000,env:{...process.env,SUZU_TEST_ROOT:root},...(binary?{executablePath:path.resolve(binary)}:{})})
+      timeout:35000,env:{...process.env,SUZU_TEST_ROOT:root,SUZU_TEST_BLANK:'1'},...(binary?{executablePath:path.resolve(binary)}:{})})
     app.on('window',w=>{
       w.on('pageerror',e=>errors.push(e.message))
       w.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,250))})
@@ -50,7 +163,7 @@ async function main(){
       window.suzu.subscribe((k,v)=>{if(['voice.stop','reply','companion','react','state'].includes(k))window.audit.push([k,k==='state'?v.voice:v])})
     })
     const state=()=>call(p,'state')
-    const configure=async changes=>call(p,'voice.configure',{owner:'rana',config:{...(await state()).voice,...changes}})
+    const configure=async changes=>call(p,'voice.configure',{owner:initial.current,config:{...(await state()).voice,...changes}})
     const play=src=>pet.waitForSelector('.pet[data-voice='+src+']',{timeout:18000})
     const silent=()=>pet.waitForSelector('.pet:not([data-voice])')
     const resize=(w,h)=>app.evaluate(({BrowserWindow},size)=>{
@@ -58,6 +171,20 @@ async function main(){
     },[w,h])
     await p.waitForSelector('[data-page=voice]')
     await pet.waitForSelector('.live-pet canvas,.mini')
+    const blank=await state()
+    assert.equal(blank.voice.count,0)
+    assert.equal(blank.voice.enabled,false)
+    assert.equal(blank.models.length,0)
+    assert.deepEqual(blank.templates,[])
+    assert(!blank.ai.model)
+    console.log('✓ fresh profile, no preset, no voice, no model')
+    if(process.argv.includes('--system-only')){
+      await roleTests({p,pet,api,state,play,silent})
+      assert.deepEqual(errors,[])
+      return
+    }
+    const files=await require('./voice-packs.cjs').build(path.join(root,'packs'))
+    await importOne({app,p,state,files},'rana')
     const initial=await state()
     assert.equal(initial.voice.count,167)
     assert.equal(initial.voice.style,'deadpan')
@@ -110,15 +237,15 @@ async function main(){
     await p.click('[data-save-voice]')
     await until(async()=>(await state()).voice.mode==='hybrid','restore local service')
     console.log('✓ UI controls, test, preview, stop, custom template and layouts')
-    const ai={...initial.ai,preset:'openai',base:api.base,model:'qa',json:true,vision:false}
+    const ai={...initial.ai,preset:'openai',base:api.base,model:'qa',output:'auto',vision:false}
     await call(p,'ai.configure',{ai})
-    const send=()=>call(p,'chat.send',{text:'猫',owner:'rana'})
+    const send=()=>call(p,'chat.send',{text:'猫',owner:initial.current})
     Object.assign(api.response,{text:'窗台的猫在看谁呀。',ja:'窓の猫、誰を見てるのかな。'})
     await send()
     assert(api.requests.at(-1).text.includes('ja字段'))
     await play('live')
     assert.equal(await pet.locator('.pet-line .jp').count(),0)
-    assert.equal(await pet.locator('.pet-line .cn').last().innerText(),api.response.text)
+    assert.equal(await pet.locator('.pet-line .cn,.mini small').last().innerText(),api.response.text)
     await signal(p,'react','pat')
     await play('pack')
     await signal(p,'pause',true)
@@ -135,12 +262,42 @@ async function main(){
     await send()
     await delay(400)
     await silent()
-    assert.equal(await pet.locator('.pet-line .cn').last().innerText(),api.response.text)
+    assert.equal(await pet.locator('.pet-line .cn,.mini small').last().innerText(),api.response.text)
     await signal(p,'react','pat')
     await play('pack')
-    await call(p,'save',{action:'role.add',body:{owner:'rana',name:'Other'}})
-    await silent()
-    assert.equal((await state()).voice.enabled,false)
+    await roleTests({p,pet,api,state,play,silent})
+    await call(p,'save',{action:'role.select',body:{owner:(await state()).current,id:initial.current}})
+    await templateTests({app,p,state,play,pet,files})
+    const exported=path.join(root,'export.suzu-voice.zip')
+    await app.evaluate(({dialog},file)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:file})},exported)
+    await p.click('[data-pack-export]')
+    await p.waitForSelector('[data-pack-detach]:enabled')
+    assert(fs.readFileSync(exported).equals(fs.readFileSync(files.taki)))
+    await p.evaluate(()=>{window.confirm=()=>true})
+    await p.click('[data-pack-detach]')
+    await until(async()=>!(await state()).voice.count,'detach')
+    assert.equal((await state()).templates.length,5)
+    console.log('✓ export, detach and retain templates')
+    await call(p,'save',{action:'role.select',body:{owner:(await state()).current,id:initial.current}})
+    await p.click('[data-page=library]')
+    await p.evaluate(()=>{
+      const el=document.createElement('input')
+      el.type='file'
+      el.id='test-voice-drop'
+      document.body.append(el)
+    })
+    await p.setInputFiles('#test-voice-drop',exported)
+    await p.evaluate(()=>{
+      const picker=document.querySelector('#test-voice-drop')
+      const dataTransfer=new DataTransfer()
+      dataTransfer.items.add(picker.files[0])
+      document.querySelector('.library').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}))
+      picker.remove()
+    })
+    await until(async()=>{const s=await state();return s.voice.count===167 && s.voice.bank==='taki'},'drop archive and bind existing speaker')
+    await p.waitForSelector('[data-pack-detach]')
+    assert.equal((await state()).characters.length,6)
+    console.log('✓ direct drop and existing character match')
     console.log('✓ pack only, missing service, text fallback, role switch cancels voice')
     assert.deepEqual(errors,[])
   }catch(e){

@@ -63,7 +63,7 @@ function coreStore(folder,defaultPath) {
   fs.mkdirSync(folder,{recursive:true})
   for(const name of Object.values(files)) {
     // Only pinned development SDKs or a file explicitly confirmed via the native file picker.
-    for (const source of [folder,defaultPath]) {
+    for (const source of [folder,defaultPath].filter(Boolean)) {
       try {
         const filename=path.join(source,name)
         if(fs.statSync(filename).size>maxCore)continue

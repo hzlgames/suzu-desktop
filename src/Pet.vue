@@ -26,7 +26,7 @@ const text=computed(()=>!!broken.value || !ready(activeModel.value))
 const message=ref<Speech>()
 const trying=ref(false)
 let tryTimer:number
-const speech=computed(()=>trying.value?sampleLine(role.value.id):message.value)
+const speech=computed(()=>trying.value?sampleLine(state.value.greeting):message.value)
 function tryTheme(show:boolean){
   clearTimeout(tryTimer)
   trying.value=show

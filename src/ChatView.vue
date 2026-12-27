@@ -31,7 +31,6 @@ const phases={
   credentials:'正在读取系统凭据',
   connecting:'等待接口响应',
   generating:'模型正在生成回复',
-  recovering:'上次返回了空内容，正在重试'
 }
 const waitText=computed(()=>{
   if(waited.value===0)return h.thinking
@@ -63,7 +62,7 @@ const preview=ref(false)
 const sleeping=ref(false)
 let expireTimer:number,selection=0
 const portrait=computed(()=>pictures[picId(equipped.value)])
-const shortcutTopics=computed(()=>role.value.id==='rana' && !messages.value.length?copy.topics.slice(0,3):[])
+const shortcutTopics=computed(()=>!messages.value.length?state.value.suggestions:[])
 const day=(date:number)=>new Date(date).toLocaleDateString('zh-CN',{year:'numeric',month:'numeric',day:'numeric'})
 const stamp=(date:number)=>new Date(date).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
 const time=(date:number)=>day(date)===day(Date.now())?stamp(date):day(date)+'  '+stamp(date)
@@ -128,7 +127,7 @@ watch(()=>role.value.id,()=>{
   sleeping.value=false
   history().catch(fail)
 },{immediate:true})
-watch(()=>[state.value.ai.base,state.value.ai.preset,state.value.ai.vision,state.value.ai.model].join('|'),clearPrivate)
+watch(()=>[state.value.aiSettings.scope,state.value.ai.base,state.value.ai.preset,state.value.ai.vision,state.value.ai.model].join('|'),clearPrivate)
 watch(page,newPage=>{if(newPage==='home'){stick(true);nextTick(resize)}else clearPrivate()})
 function onScroll(){
   const elem=list.value!

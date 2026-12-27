@@ -1,0 +1,58 @@
+{
+  "bass": [
+    {"text":"拉完低音提琴再弹贝斯，左手总想伸远一点。","ja":"コントラバスのあとだと、左手が伸びすぎちゃう。","emotion":"neutral","gesture":"talk"},
+    {"text":"贝斯一停，才有人发现刚才的低音是我呀。","ja":"ベースを止めると、やっと私の音に気づくのよね。","emotion":"annoyed","gesture":"talk"},
+    {"text":"弓上的松香粉，落在深色裙子上可显眼了。","ja":"弓の松やに、濃い色のスカートだと目立つの。","emotion":"concerned","gesture":"idle"},
+    {"text":"我喜欢底鼓和贝斯同时停下来的那一拍。","ja":"バスドラとベースがぴたっと止まる瞬間、好きだな。","emotion":"happy","gesture":"nod"},
+    {"text":"谱子上标好换把的位置，手就不慌了。","ja":"楽譜にポジション移動の印をつけると安心するの。","emotion":"neutral","gesture":"nod"},
+    {"text":"排练录音里，翻谱的声音居然这么清楚。","ja":"練習の録音って、譜面をめくる音まで入るのね。","emotion":"surprised","gesture":"talk"}
+  ],
+  "band": [
+    {"text":"灯的笔记本，连页边都写得密密麻麻的。","ja":"ともりちゃんのノート、余白にまで字がびっしりなの。","emotion":"curious","gesture":"idle"},
+    {"text":"爱音说的可爱，和我说的差了好大一截。","ja":"あのんちゃんと私、かわいいの基準がずいぶん違うの。","emotion":"happy","gesture":"talk"},
+    {"text":"想跟立希单独合一遍。就鼓和贝斯。","ja":"たきちゃんと、ドラムとベースだけで合わせたいな。","emotion":"happy","gesture":"nod"},
+    {"text":"乐奈要是肯提前说一声想弹哪首就好了。","ja":"らーなちゃん、弾きたい曲を先に言ってくれたらな。","emotion":"concerned","gesture":"talk"},
+    {"text":"合照我站边上就好。稍微往中间一点也行。","ja":"集合写真は端がいいな。少しなら内側に寄るけど。","emotion":"shy","gesture":"idle"},
+    {"text":"排练结束后，五个人站着闲聊的那会儿，我也很喜欢。","ja":"練習のあと、五人で立ち話する時間も好きなの。","emotion":"happy","gesture":"idle"}
+  ],
+  "tea": [
+    {"text":"第一杯喝原味，第二杯再加牛奶。","ja":"一杯目はストレート。二杯目でミルクを入れるの。","emotion":"happy","gesture":"nod"},
+    {"text":"挑红茶的时候，偶尔也会只看罐子。","ja":"たまに紅茶を缶の柄だけで選んじゃうの。","emotion":"shy","gesture":"talk"},
+    {"text":"白瓷杯里，红茶的颜色看得最清楚。","ja":"紅茶の色は、白いカップが一番よくわかるね。","emotion":"neutral","gesture":"idle"},
+    {"text":"茶叶罐空了，打开还闻得到香味。","ja":"空っぽの紅茶の缶、開けるとまだいい香り。","emotion":"happy","gesture":"idle"},
+    {"text":"方糖掉进茶里，冒出来的气泡好小。","ja":"角砂糖から出る泡って、こんなに小さいのね。","emotion":"curious","gesture":"talk"},
+    {"text":"红茶配柠檬，皮留久了会苦哦。","ja":"レモンの皮を紅茶に入れたままだと、苦くなるのよ。","emotion":"neutral","gesture":"nod"}
+  ],
+  "aroma": [
+    {"text":"枕边的香气，翻身时才闻得到就够了。","ja":"枕の香りは、寝返りでふっと気づくくらいがいいな。","emotion":"sleepy","gesture":"idle"},
+    {"text":"佛手柑呀。难怪我一闻就想泡茶。","ja":"ベルガモットか。どうりで紅茶をいれたくなるわけね。","emotion":"happy","gesture":"nod"},
+    {"text":"闻到第三张试香纸，就开始分不清了。","ja":"香りの見本、三枚目でもうわからなくなるの。","emotion":"annoyed","gesture":"talk"},
+    {"text":"雨天用一点柚子香，倒也清爽。","ja":"雨の日にゆずの香り、さっぱりしていいね。","emotion":"happy","gesture":"idle"},
+    {"text":"袖口沾到一点香气，抬手时就闻到了。","ja":"袖に香りが移ると、手を上げた時にわかるの。","emotion":"curious","gesture":"idle"},
+    {"text":"香薰瓶里多插一根藤条，差别还真大。","ja":"スティック一本で、こんなに香りが変わるんだ。","emotion":"surprised","gesture":"talk"}
+  ],
+  "kitchen": [
+    {"text":"煮蔬菜汤，最后总会多出一人份。","ja":"ミネストローネ、いつも一人分多くできちゃう。","emotion":"shy","gesture":"talk"},
+    {"text":"蔬菜全切成小方块，反倒是最有意思的一步。","ja":"野菜をさいの目に切るのが、一番楽しかったりするの。","emotion":"happy","gesture":"nod"},
+    {"text":"面包边只蘸一侧，另一侧就还是脆的。","ja":"パンの耳は片側だけスープにつけると、半分はカリカリよ。","emotion":"happy","gesture":"talk"},
+    {"text":"咦，汤碗底下还藏着一颗豆子。","ja":"あら、スープの底にお豆がひとつ隠れてた。","emotion":"surprised","gesture":"idle"},
+    {"text":"留到明天的汤，今晚得忍住不添。","ja":"明日の分のスープ、今夜はおかわりしないでおこう。","emotion":"concerned","gesture":"idle"},
+    {"text":"两块蛋糕切得一样大，才不会推来推去。","ja":"ケーキは同じ大きさに切ると、譲り合わずに済むのよ。","emotion":"neutral","gesture":"nod"}
+  ],
+  "nearby": [
+    {"text":"两个人各忙各的，倒是一点也不尴尬。","ja":"お互い別のことをしてても、気まずくないのね。","emotion":"shy","gesture":"idle"},
+    {"text":"椅子挪近一点，小声说话就够了。","ja":"椅子を少し寄せたら、小さな声で話せるね。","emotion":"happy","gesture":"talk"},
+    {"text":"谁要是把杯子放在手肘边，我看着都紧张。","ja":"ひじのそばにカップがあると、私がひやひやするの。","emotion":"concerned","gesture":"talk"},
+    {"text":"有时候，我也想当那个被等的人。","ja":"たまには私も、待っててもらう側になりたいな。","emotion":"shy","gesture":"idle"},
+    {"text":"要是我先打瞌睡，就当没看见吧。","ja":"私が先にうとうとしても、見なかったことにしてね。","emotion":"sleepy","gesture":"idle"},
+    {"text":"今天想把「随便」收回去。让我挑一次。","ja":"なんでもいい、は取り消し。今日は私が選ぶね。","emotion":"happy","gesture":"nod"}
+  ],
+  "little": [
+    {"text":"书签夹在中间，合上书就会露出一点花边。","ja":"本を閉じると、しおりのレースが少しだけ見えるの。","emotion":"happy","gesture":"idle"},
+    {"text":"新手账的第一页，总舍不得下笔。","ja":"新しい手帳の一ページ目って、なかなか書けないね。","emotion":"shy","gesture":"talk"},
+    {"text":"话写得越客气，反而越不像我了。","ja":"丁寧に書くほど、私らしくなくなるのよね。","emotion":"concerned","gesture":"idle"},
+    {"text":"袜子上的蝴蝶结，怎么总有一边会歪。","ja":"靴下のリボン、片方だけいつも曲がるのよね。","emotion":"annoyed","gesture":"talk"},
+    {"text":"电梯里只剩我一个人，就忍不住靠着墙了。","ja":"エレベーターで一人になると、つい壁にもたれちゃう。","emotion":"sleepy","gesture":"idle"},
+    {"text":"我写完又删的那句，往往最想说。","ja":"書いて消した一言が、一番言いたかったりするの。","emotion":"shy","gesture":"idle"}
+  ]
+}

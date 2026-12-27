@@ -1,27 +1,36 @@
 <script setup lang="ts">
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {ArrowLeft,Check,ChevronRight,Copy,Filter,Play,RotateCcw,Save,Search,SlidersHorizontal,Trash2,X} from '@lucide/vue'
-import {draft,clone,equipped,t,save,role,guard} from './store'
-import {panelStage,rig,inspecting,modelWarning} from './preview'
+import {draft,clone,equipped,t,save,role,guard,toast} from './store'
+import {panelStage,rig,inspecting,modelWarning,partPicker} from './preview'
 import {emotions,gestures,type Control,type Emotion,type Gesture} from './stage'
 import tip from '../resources/controls.json'
+import DyeView from './DyeView.vue'
+import PartView from './PartView.vue'
+const props=defineProps<{startTab:'fit'|'dye'|'parts'}>()
 const w=t.wardrobe,g=t.looks.general
 const item=ref(clone(equipped.value))
 const editor=computed(()=>item.value.look)
 if(!editor.value.motionMap)editor.value.motionMap={}
 if(!editor.value.expressionMap)editor.value.expressionMap={}
+editor.value.dyes??={}
+editor.value.partNames??={}
+editor.value.partDyes??={}
+const comparing=ref(false)
 const baseline=JSON.stringify(item.value)
 const modified=computed(()=>JSON.stringify(item.value)!==baseline)
-const tab=ref<'fit'|'controls'|'parts'|'motions'|'expressions'|'map'>('fit')
+const tab=ref<keyof typeof tabs>(props.startTab)
+const selectedPart=ref('')
+const overlaps=ref<string[]>([])
+const quick= computed(()=> tab.value==='dye' ? panelStage.value?.dyePalette?.() || {} : {})
 const filter=ref(''),onlyPinned=ref(false),add=ref(false),name=ref('')
 const section=ref<'motion'|'expression'>('motion')
-const field=computed(()=>tab.value==='parts'?'parts':'params')
-const current=computed(()=>editor.value[field.value])
+const current=computed(()=>editor.value.params)
 const search=(s:string)=>s.toLowerCase().includes(filter.value.trim().toLowerCase())
-const fields=computed(()=>rig.value?.[field.value].filter(c=>(!onlyPinned.value || Object.hasOwn(current.value,c.id)) && search(c.id+' '+(c.name||''))) || [])
+const fields=computed(()=>rig.value?.params.filter(c=>(!onlyPinned.value || Object.hasOwn(current.value,c.id)) && search(c.id+' '+(c.name||''))) || [])
 const ids=computed(()=>['motions','expressions'].includes(tab.value)?rig.value?.[tab.value==='motions'?'motions':'expressions'].filter(search)||[]:[])
 const layout=[{key:'zoom',label:w.zoom,min:0.5,max:3},{key:'x',label:w.horizontal,min:-1,max:1},{key:'y',label:w.vertical,min:-1,max:1}] as const
-const tabs={fit:w.fit,controls:w.controls,parts:w.parts,motions:w.motions,expressions:w.expressions,map:tip.actions}
+const tabs={fit:'构图',dye:'染色',controls:w.controls,parts:'部件',motions:w.motions,expressions:w.expressions,map:'互动'}
 function setAxis(control:Control,node:EventTarget|null){
   current.value[control.id]=Number((node as HTMLInputElement).value)
 }
@@ -41,10 +50,26 @@ function leave(force=false){
   inspecting.value=false
   draft.value=null
 }
-watch(item,()=>{draft.value=clone(item.value)},{deep:true,immediate:true})
-watch(tab,()=>{filter.value='';onlyPinned.value=false})
+watch([item,comparing],()=>{
+  const next=clone(item.value)
+  if(comparing.value){next.look.dyes={};next.look.partDyes={}}
+  draft.value=next
+},{deep:true,immediate:true})
+function pick(ids:string[]){
+  const hits=ids.filter(id=>rig.value?.parts.some(p=>p.id===id))
+  if(!hits.length){toast('这里没有可选的部件，可以在「部件」列表里查找。');return}
+  tab.value='parts'
+  selectedPart.value=hits[0]
+  overlaps.value=hits
+}
+watch(tab,()=>{
+  filter.value='';onlyPinned.value=false;comparing.value=false
+  if(tab.value!=='parts'){selectedPart.value='';overlaps.value=[]}
+  partPicker.value=['parts','dye'].includes(tab.value)?pick:undefined
+},{immediate:true})
+watch(selectedPart,id=>{if(!id)overlaps.value=[]})
 watch(()=>role.value.id,()=>leave(true))
-onBeforeUnmount(()=>{stop();inspecting.value=false;draft.value=null})
+onBeforeUnmount(()=>{stop();partPicker.value=undefined;inspecting.value=false;draft.value=null})
 async function commit(asNew=false){
   const update=clone(item.value)
   if(asNew){update.id='';update.name=name.value.trim()}
@@ -58,22 +83,25 @@ async function remove(){
 <template>
 <section class="view" data-view="inspector">
   <header class="view-header">
-    <div class="row"><button class="icon" @click="leave()" :title="tip.return"><ArrowLeft/></button><h1>{{w.rig}}</h1><span class="pill warm" v-if="modified">{{tip.modified}}</span></div>
+    <div class="row"><button class="icon" @click="leave()" :title="tip.return"><ArrowLeft/></button><h1>{{tab==='dye'?'造型染色':tab==='parts'?'造型部件':w.rig}}</h1><span class="pill warm" v-if="modified">{{tip.modified}}</span></div>
     <button class="icon" @click="remove" :title="t.common.delete"><Trash2/></button>
   </header>
   <div class="config stack">
     <input v-model="item.name" class="control" :aria-label="w.name" maxlength="64">
     <div class="segment">
-      <button v-for="(label,key) in tabs" :key="key" :data-tab="key" :class="{active:tab===key}" @click="tab=key">{{label}}</button>
+      <button v-for="(label,key) in tabs" :key="key" :data-tab="key" :class="{active:tab===key}" @click="tab=key;selectedPart=''">{{label}}</button>
     </div>
-    <div v-if="!['fit','map'].includes(tab)" class="row">
+    <div v-if="!['fit','map','dye','parts'].includes(tab)" class="row">
       <label class="search-field grow"><Search/><input :placeholder="w.filter" v-model="filter"></label>
-      <button v-if="tab==='controls'||tab==='parts'" class="btn sm" :class="{soft:onlyPinned}" @click="onlyPinned=!onlyPinned"><Filter/>{{tip.onlyPinned}} ({{Object.keys(current).length}})</button>
+      <button v-if="tab==='controls'" class="btn sm" :class="{soft:onlyPinned}" @click="onlyPinned=!onlyPinned"><Filter/>{{tip.onlyPinned}} ({{Object.keys(current).length}})</button>
     </div>
     <p class="hint warn" v-if="modelWarning">{{modelWarning}}</p>
   </div>
   <div class="scroller content" :key="tab">
-    <div class="stack" v-if="tab==='fit'">
+    <DyeView v-if="tab==='dye' && Object.keys(quick).length" v-model="editor.dyes" v-model:comparing="comparing"
+      :source="quick" :custom="!!Object.keys(editor.partDyes||{}).length" :aliases="editor.partNames!" @parts="tab='parts'" @open="id=>pick([id])" />
+    <PartView v-else-if="tab==='parts'||tab==='dye'" v-model="item.look" v-model:selected="selectedPart" :overlaps="overlaps" :fallback="tab==='dye'"/>
+    <div class="stack" v-else-if="tab==='fit'">
       <p class="hint"><SlidersHorizontal/>{{tip.inspectTip}}</p>
       <div class="box stack">
         <div v-for="spec in layout" :key="spec.key" class="param">
@@ -85,8 +113,8 @@ async function remove(){
       <button class="btn" @click="tab='controls'">{{w.controls}} · {{rig?.params.length||0}} <ChevronRight/></button>
       <button class="btn" @click="tab='parts'">{{w.parts}} · {{rig?.parts.length||0}} <ChevronRight/></button>
     </div>
-    <template v-else-if="tab==='controls'||tab==='parts'">
-      <div class="row spread"><p class="field-note">{{w.lock}}</p><button class="btn plain sm" @click="editor[field]={}"><RotateCcw/>{{t.common.reset}}</button></div>
+    <template v-else-if="tab==='controls'">
+      <div class="row spread"><p class="field-note">{{w.lock}}</p><button class="btn plain sm" @click="editor.params={}"><RotateCcw/>{{t.common.reset}}</button></div>
       <div v-for="c in fields" :key="c.id" class="param" :class="{pinned:Object.hasOwn(current,c.id)}">
         <div class="row"><label class="grow ellipsis" :title="c.id" :for="'axis-'+c.id">{{c.name||c.id}} <small v-if="c.name && c.name!==c.id">{{c.id}}</small></label>
           <span class="num">{{format(current[c.id]??c.value)}}</span>

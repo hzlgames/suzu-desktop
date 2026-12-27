@@ -1,13 +1,16 @@
 'use strict'
+const {collectionOf}=require('./collections.cjs')
 
 const { cap,cut,assert,limit,personas } = require('./data.cjs')
 const {defaultTimeout}=require('./attention.cjs')
-const jp = require('../resources/personas/rana.ja.json').lines
+const {banks}=require('./personas.cjs')
+const {interactionLines}=require('./lines.cjs')
 const floating = require('../resources/float.json')
 const rules = require('../resources/system.json')
 const browse = require('../resources/personas/browse.json')
 const ui = require('../resources/ui.json')
 const doubao = require('../resources/doubao.json')
+const formats=require('../resources/formats.json')
 const allowedEmotions = new Set(['neutral','happy','curious','sleepy','surprised','annoyed','shy','concerned'])
 const allowedGestures = new Set(['talk','nod','wave','idle'])
 const matching = [
@@ -23,28 +26,44 @@ const matching = [
   [/摸摸|摸头|摸你|揉揉/,'pat','happy','nod'],
   [/抹茶|芭菲|巴菲|茶そば|荞麦面|圣代|冰淇淋|冰激凌|matcha/i,'matcha','happy'],
   [/猫|喵|ねこ|にゃん|三花/,'cat','curious'],
-  [/吉他|和弦|练琴|弹琴|弹一|弹两|琴弦|节拍|效果器|拨片|guitar/i,'guitar','curious'],
-  [/乐队|排练|演出|乐团|爱音|立希|爽世|素世|高松灯|灯酱|mygo|りんぐ|ring\b/i,'band','happy'],
+  [/吉他|架子鼓|鼓棒|贝斯|编曲|和弦|练琴|弹琴|弹一|弹两|琴弦|节拍|效果器|拨片|guitar/i,'guitar','curious'],
+  [/乐队|排练|演出|乐团|乐奈|楽奈|爱音|立希|爽世|素世|高松灯|灯酱|mygo|りんぐ|ring\b/i,'band','happy'],
   [/饿了|好饿|吃饭|吃啥|吃点|想吃|吃什么/,'food','happy'],
   [/下雨|雨天|雨伞/,'rain','neutral'],
   [/开心|太好了|成功|好耶|高兴|完成了|做完了|过了|赢了/,'happy','happy','nod'],
   [/无聊|没事干|干嘛|做什么|干什么/,'bored','curious'],
-  [/你好|哈喽|嗨|在吗|在嘛|hello|^hi|^乐奈|^楽奈|^らーな|^rana/i,'hello','happy','wave']
+  [/你好|哈喽|嗨|在吗|在嘛|hello|^hi/i,'hello','happy','wave']
 ]
+const interests={
+  tomori:[[/石头|石子|石ころ/,'stones'],[/企鹅|收藏|收集/,'collection'],[/星空|星星|天文/,'stars'],[/笔记本|写字|写词/,'words']],
+  anon:[[/发型|化妆|口红|美妆/,'beauty'],[/自拍|相机|合照/,'photo'],[/穿搭|搭配|衣服/,'outfit'],[/午饭|午餐/,'lunch']],
+  soyo:[[/红茶|茶杯|泡茶/,'tea'],[/香薰|香气|香氛/,'aroma'],[/贝斯|低音/,'bass'],[/做饭|厨房|料理/,'kitchen']],
+  taki:[[/熊猫|パンダ/,'pandas'],[/鼓棒|架子鼓|打鼓/,'drums'],[/编曲|作曲|音轨/,'arranging'],[/打工|咖啡/,'ring']]
+}
 const lastLine = new Map()
-function say(role,key) {
-  const options=personas[role.id]?.lines[key]
+function say(role,key,options=interactionLines(role)[key]) {
   if(!options?.length) return {text:key==='greeting'?ui.persona.generic:'',ja:''}
   const channel=role.id+'-'+key
   const previous=lastLine.get(channel)
   let index=Math.floor(Math.random()*options.length)
   if(index===previous)index=(index+1)%options.length
   lastLine.set(channel,index)
-  return {text:options[index],ja:jp[key]?.[index]||''}
+  return options[index]
 }
 function localReply(role,text) {
+  const name=text.trim().replace(/[！!?？。.～~]+$/u,'').toLowerCase()
+  const collection=collectionOf(role)
+  const aliases={rana:['乐奈','楽奈','らーな'],tomori:['灯','燈','灯酱','ともり'],anon:['爱音','愛音','あのん'],soyo:['爽世','素世','そよ'],taki:['立希','たき']}
+  if(name && (name===role.name?.toLowerCase() || name===collection || aliases[collection]?.includes(name))){
+    return {...say(role,'hello'),emotion:'happy',gesture:'wave'}
+  }
+  const topic=interests[collection]?.find(([pattern])=>pattern.test(text))?.[1]
+  if(topic && banks[collection]?.smalltalk[topic] && !/没劲|难过|好累|害怕|伤心|心烦/.test(text)){
+    return say(role,topic,banks[collection].smalltalk[topic])
+  }
   const [,key,emotion,gesture='talk'] = matching.find(([regex])=>regex.test(text)) || [null,'fallback','neutral']
-  const line=say(role,key)
+  let line=say(role,key)
+  if(!line.text)line=say(role,'fallback')
   return {...line,text:line.text||ui.persona.fallback,emotion,gesture}
 }
 function normalizeEndpoint(raw) {
@@ -64,6 +83,16 @@ function endpointFor(ai) {
 function defaultThinking(style) {
   return style==='deepseek'?'low':['dashscope','doubao'].includes(style)?'off':'auto'
 }
+// Use the same Chat Completions wire format for every role and request type.
+function outputMode(ai) {
+  const preset=formats[ai.preset]
+  const output=ai.output??'auto'
+  assert(preset && ['auto','prompt','json_object','json_schema'].includes(output),'INVALID')
+  assert(output!=='json_schema'||preset.schema,'FORMAT')
+  if(output!=='auto')return output
+  const level=ai.thinking??defaultThinking(ai.preset)
+  return preset[level==='off'?'normal':'thinking']
+}
 function normalizeAi(input) {
   const preset=['offline','doubao','dashscope','deepseek','openai','ollama','custom'].includes(input.preset)?input.preset:'offline'
   const protocol=preset==='custom' && ['deepseek','dashscope'].includes(input.protocol)?input.protocol:'openai'
@@ -71,12 +100,15 @@ function normalizeAi(input) {
   const levels=style==='deepseek'?['low','high','max']:style==='dashscope'?['on']:style==='doubao'?['low','medium','high']:['low','medium','high','xhigh']
   const thinking=input.thinking??defaultThinking(style)
   assert(['auto','off',...levels].includes(thinking),'INVALID')
-  return {preset,thinking,...(preset==='custom'?{protocol}:{}),model:limit(input.model,160),base:endpointFor(input),vision:input.vision===true,
-    json:input.json===true,temperature:cap(input.temperature,0,1.5,preset==='doubao'?doubao.temperature:0.75),history:Math.floor(cap(input.history,0,40,12))}
+  const output=input.output??'auto'
+  outputMode({preset,thinking,output})
+  const offline=preset==='offline'
+  return {preset,thinking,...(preset==='custom'?{protocol}:{}),model:offline?'':limit(input.model,160),base:offline?'':endpointFor(input),vision:input.vision===true,
+    output,temperature:cap(input.temperature,0,1.5,preset==='doubao'?doubao.temperature:0.75),history:Math.floor(cap(input.history,0,40,12))}
 }
 function personaContext(role,ambient=false) {
   const sys=[role.prompt,rules.policy]
-  const examples=personas[role.id]?.examples
+  const examples=personas[collectionOf(role)]?.examples
   if(examples?.length)sys.push((ambient?browse.ambientExamples:rules.examples)+'\n'+JSON.stringify(examples))
   if(role.notes?.length){
     if(ambient)sys.push(browse.memoryRule)
@@ -85,9 +117,7 @@ function personaContext(role,ambient=false) {
   return sys
 }
 function messagesFor(role,history,text,jpeg,excerpt='',bilingual=true,ai={}) {
-  // DeepSeek JSON mode masks non-JSON output with spaces. Keep assistant
-  // history in the requested format so later turns don't imitate plain prose.
-  const structured=ai.preset==='doubao' || ai.preset==='deepseek' || (ai.preset==='custom' && ai.protocol==='deepseek')
+  // Keep examples and assistant history consistent with the requested shape.
   const sys=personaContext(role)
   sys.push(rules.now+' '+new Date().toLocaleString('zh-CN',{hour12:false}))
   const active=role.looks.find(item=>item.id===role.active)
@@ -96,6 +126,7 @@ function messagesFor(role,history,text,jpeg,excerpt='',bilingual=true,ai={}) {
   if(excerpt && jpeg)sys.push(browse.webVision)
   sys.push(rules.schema)
   if(bilingual)sys.push(floating.translateSchema)
+  sys.push(bilingual?rules.replyPair:rules.replySingle)
   const conversation=[{role:'system',content:sys.join('\n\n')}]
   let remaining=20000
   const recent=[]
@@ -104,7 +135,7 @@ function messagesFor(role,history,text,jpeg,excerpt='',bilingual=true,ai={}) {
     if(entry.mode==='offline')continue
     if(entry.owner!==role.id)continue
     let content=entry.text
-    if(structured && entry.author==='assistant'){
+    if(entry.author==='assistant'){
       const reply={text:entry.text}
       if(bilingual && entry.ja)reply.ja=entry.ja
       if(allowedEmotions.has(entry.emotion))reply.emotion=entry.emotion
@@ -116,17 +147,16 @@ function messagesFor(role,history,text,jpeg,excerpt='',bilingual=true,ai={}) {
   }
   if (recent[0]?.role==='assistant')recent.shift()
   conversation.push(...recent)
-  const question=structured?text+'\n'+(bilingual?rules.replyPair:rules.replySingle):text
-  const input=excerpt?JSON.stringify({question,excerpt}):question
+  const input=excerpt?JSON.stringify({question:text,excerpt}):text
   const content=jpeg?[{type:'text',text:input},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+jpeg.toString('base64')}}]:input
   conversation.push({role:'user',content})
   return conversation
 }
 // Keep concrete examples even when the user turns off API-level JSON mode.
-function addRanaFormat(sys,bilingual,asideOnly=false){
+function addCompanionFormat(sys,bilingual,asideOnly=false){
   const examples=[
     {speak:true,kind:'scene',anchor:'雨滴落在窗沿',text:'这几下，刚好四拍。',ja:'今の、ちょうど四拍。',emotion:'curious',gesture:'nod'},
-    {speak:true,kind:'aside',anchor:'',text:'拨片又跑到口袋底下了。',ja:'ピック、またポケットの底にあった。',emotion:'neutral',gesture:'idle'}
+    {speak:true,kind:'aside',anchor:'',text:'橡皮又跑到口袋底下了。',ja:'消しゴム、またポケットの底にあった。',emotion:'neutral',gesture:'idle'}
   ]
   sys.push('只参考下面的 JSON 格式，不沿用例子里的内容或表情。只返回一个对象，填齐所有字段。')
   for(const example of examples){
@@ -135,37 +165,37 @@ function addRanaFormat(sys,bilingual,asideOnly=false){
     sys.push(JSON.stringify(example))
   }
 }
-// Strict decoding is scoped to the two verified preset/model pairs.
-function ranaFormat(bilingual,asideOnly){
-  const properties={
-    speak:{type:'boolean',enum:[true]},
-    kind:{type:'string',enum:asideOnly?['aside']:['scene','aside']},
-    anchor:asideOnly?{type:'string',enum:['']}:{type:'string'},
+function strictFormat({test,ambient,allowAside,bilingual,asideOnly}){
+  const properties=test?{text:{type:'string'}}:{
+    ...(ambient?{speak:allowAside?{type:'boolean',enum:[true]}:{type:'boolean'}}:{}),
+    ...(ambient && allowAside?{kind:{type:'string',enum:asideOnly?['aside']:['scene','aside']}}:{}),
+    ...(ambient?{anchor:asideOnly?{type:'string',enum:['']}:{type:'string'}}:{}),
     text:{type:'string'},
     ...(bilingual?{ja:{type:'string'}}:{}),
     emotion:{type:'string',enum:[...allowedEmotions]},
     gesture:{type:'string',enum:[...allowedGestures]}
   }
   const schema={type:'object',properties,required:Object.keys(properties),additionalProperties:false}
-  return {type:'json_schema',json_schema:{name:'rana_companion',strict:true,schema}}
+  const name=test?'suzu_test':ambient?'suzu_companion':'suzu_chat'
+  return {type:'json_schema',json_schema:{name,strict:true,schema}}
 }
 // Role context and one approved observation. Never load chat or prior frames.
 function ambientMessages(role,excerpt,bilingual,scene,idea=''){
   const sys=personaContext(role,true)
-  const rana=role.id==='rana'
-  if(rana)sys.push(browse.ambientRana,scene?.jpeg?browse.ranaVision:browse.ranaWeb)
+  const key=collectionOf(role),bank=banks[key]
+  if(key)sys.push(bank.ambient||browse.ambientMember,scene?.jpeg?browse.ranaVision:browse.ranaWeb)
   else sys.push(scene?.jpeg?browse.visionRule:browse.ambientRule)
   if(!scene?.jpeg && excerpt.includes('bilibili.com'))sys.push(browse.windowSafe)
   if(scene?.web && scene.jpeg)sys.push(browse.webVision)
   else if(scene && Object.hasOwn(browse.focusRules,scene.focus))sys.push(browse.focusRules[scene.focus])
-  if(scene?.continuing && scene.jpeg)sys.push(rana?browse.ranaContinuing:browse.continuing)
-  if(rana){
+  if(scene?.continuing && scene.jpeg)sys.push(key?browse.ranaContinuing:browse.continuing)
+  if(key){
     sys.push(scene?.invited?browse.ranaInvite:browse.quietRana)
     sys.push(browse.emotionGuide,browse.ranaSchema)
   }else if(scene?.invited)sys.push(browse.inviteRule)
-  if(bilingual)sys.push(rana?browse.ranaBilingual:browse.bilingualRule)
-  if(rana && idea)sys.push(browse.asideHint+idea)
-  if(rana)addRanaFormat(sys,bilingual)
+  if(bilingual)sys.push(bank?.bilingual||browse.bilingualRule)
+  if(key && idea)sys.push(browse.asideHint+idea)
+  if(key)addCompanionFormat(sys,bilingual)
   const text=JSON.stringify({excerpt,...(scene?.jpeg?{application:scene.app}:{})})
   const content=scene?.jpeg?[{type:'text',text},{type:'image_url',image_url:{url:'data:image/jpeg;base64,'+scene.jpeg.toString('base64')}}]:text
   return [{role:'system',content:sys.join('\n\n')},{role:'user',content}]
@@ -175,8 +205,8 @@ function ambientMessages(role,excerpt,bilingual,scene,idea=''){
 function asideMessages(role,bilingual,idea){
   const sys=personaContext({...role,notes:[]},true)
   sys.push(browse.asideOnly,browse.emotionGuide,browse.ranaSchema)
-  if(bilingual)sys.push(browse.ranaBilingual)
-  addRanaFormat(sys,bilingual,true)
+  if(bilingual)sys.push(banks[collectionOf(role)]?.bilingual||browse.bilingualRule)
+  addCompanionFormat(sys,bilingual,true)
   return [{role:'system',content:sys.join('\n\n')},{role:'user',content:JSON.stringify({idea})}]
 }
 function unpack(content,ambient=false,source,image=false,allowAside=false) {
@@ -291,20 +321,17 @@ function parseHeaders(raw) {
   }
   return fields
 }
-async function ask({ai,key,headerText='',messages,signal,onPreview,onProgress,test=false,ambient=false,allowAside=false,bilingual=true,asideOnly=false,recoverEmpty=false}) {
+async function ask({ai,key,headerText='',messages,signal,onPreview,onProgress,test=false,ambient=false,allowAside=false,bilingual=true,asideOnly=false}) {
   assert(ai.preset!=='offline','OFFLINE')
   const url=new URL(endpointFor(ai)+'/chat/completions')
   const extra=ai.preset==='custom'?parseHeaders(headerText):{}
   assert(key || Object.keys(extra).length || ['localhost','127.0.0.1','[::1]'].includes(url.hostname),'NO_KEY')
   const headers={'content-type':'application/json',...(key?{authorization:'Bearer '+key}:{}),...extra}
-  const payload={model:ai.model,messages,stream:!test}
-  if(ai.json && !test){
-    const strict=ambient && allowAside && (
-      (ai.preset==='doubao' && ai.model===doubao.model) ||
-      (ai.preset==='deepseek' && ai.model==='deepseek-flash' && url.href==='https://api.deepseek.com/chat/completions')
-    )
-    payload.response_format=strict?ranaFormat(bilingual,asideOnly):{type:'json_object'}
-  }
+  const format=outputMode(ai)
+  const payload={model:limit(ai.model,160),messages,stream:!test}
+  if(test)payload.messages=[{role:'user',content:format==='prompt'?ui.connect.testMsg:ui.connect.testJSON}]
+  if(format==='json_schema')payload.response_format=strictFormat({test,ambient,allowAside,bilingual,asideOnly})
+  if(format==='json_object')payload.response_format={type:'json_object'}
   const style=ai.preset==='custom'?ai.protocol:ai.preset
   const level=ai.thinking??defaultThinking(style)
   if(style==='doubao')payload.top_p=doubao.topP
@@ -332,8 +359,8 @@ async function ask({ai,key,headerText='',messages,signal,onPreview,onProgress,te
   }else if(image && style==='deepseek')payload[budget]=4096
   const timeout=AbortSignal.timeout(test?60000:ambient?defaultTimeout:120000)
   const abort=signal?AbortSignal.any([signal,timeout]):timeout
-  async function request(retry=false){
-    onProgress?.(retry?'recovering':'connecting')
+  try {
+    onProgress?.('connecting')
     const response=await fetch(url,{method:'POST',body:JSON.stringify(payload),headers,redirect:'error',signal:abort})
     if (!response.ok) {
       await response.body?.cancel()
@@ -342,26 +369,23 @@ async function ask({ai,key,headerText='',messages,signal,onPreview,onProgress,te
     }
     onProgress?.('generating')
     const content=await decodeResponse(response,onPreview)
-    if(test){assert(content?.trim(),'BAD_REPLY');return true}
+    if(test){
+      assert(content?.trim(),'BAD_REPLY')
+      if(format!=='prompt'){
+        let result
+        try{result=JSON.parse(content)}catch{throw Error('FORMAT')}
+        assert(typeof result?.text==='string' && result.text.trim(),'FORMAT')
+        if(format==='json_schema')assert(Object.keys(result).length===1,'FORMAT')
+      }
+      return true
+    }
     const source=ambient?(JSON.parse(image?input.find(p=>p.type==='text')?.text:input).excerpt??''):undefined
     return unpack(content,ambient,source,image,allowAside)
-  }
-  try {
-    // JSON mode can mask the entire reply with spaces. A single text-only
-    // recovery shares the original deadline and never repeats a screenshot,
-    // excerpt or automatic request.
-    try{return await request()}catch(error){
-      if(error.message!=='REPLY_EMPTY' || !payload.response_format || style!=='deepseek' ||
-         image || ambient || test || abort.aborted || !recoverEmpty)throw error
-      delete payload.response_format
-      payload.stream=false
-      return await request(true)
-    }
   } catch(error) {
     if (signal?.aborted)throw Error('CANCEL')
     if (timeout.aborted)throw Error('TIMEOUT')
-    if (/^(AUTH|ARK_ACCESS|RATE|BAD_REPLY|REPLY_EMPTY|REPLY_TRUNCATED|REPLY_FILTERED|HTTP(?: \d+)?|LIMIT)$/.test(error.message))throw error
+    if (/^(AUTH|ARK_ACCESS|FORMAT|RATE|BAD_REPLY|REPLY_EMPTY|REPLY_TRUNCATED|REPLY_FILTERED|HTTP(?: \d+)?|LIMIT)$/.test(error.message))throw error
     throw Error('NET')
   }
 }
-module.exports={parseHeaders,normalizeEndpoint,normalizeAi,messagesFor,ambientMessages,asideMessages,unpack,preview,ask,decodeResponse,localReply,say}
+module.exports={outputMode,parseHeaders,normalizeEndpoint,normalizeAi,messagesFor,ambientMessages,asideMessages,unpack,preview,ask,decodeResponse,localReply,say}

@@ -15,6 +15,15 @@ static napi_value Current(napi_env env, napi_callback_info info) {
     @autoreleasepool {
         NSWorkspace *space = NSWorkspace.sharedWorkspace;
         NSRunningApplication *front = space.frontmostApplication;
+        // While switching apps the workspace can still name us (or nobody)
+        // after AppKit has resigned focus. Only accept a correction if the
+        // active menu owner also owns the first normal window on this Space.
+        NSRunningApplication *alternate = nil;
+        if ((!front || front.processIdentifier == getpid()) && !NSApp.isActive && !NSApp.keyWindow) {
+            NSRunningApplication *menu = space.menuBarOwningApplication;
+            if (menu.active && menu.processIdentifier != getpid() && !menu.hidden &&
+                menu.activationPolicy == NSApplicationActivationPolicyRegular) alternate = menu;
+        }
         size_t argc = 1;
         napi_value arg;
         bool includeApps = false;
@@ -31,7 +40,7 @@ static napi_value Current(napi_env env, napi_callback_info info) {
                 names[@(app.processIdentifier)] = app.localizedName ?: @"";
                 if (app.activationPolicy == NSApplicationActivationPolicyRegular) {
                     [regularPids addObject:@(app.processIdentifier)];
-                    if (includeApps) [regular addObject:@{@"id":Identifier(app), @"name":app.localizedName ?: @""}];
+                    if (includeApps && app.processIdentifier != getpid()) [regular addObject:@{@"id":Identifier(app), @"name":app.localizedName ?: @""}];
                 }
             }
         }
@@ -48,24 +57,34 @@ static napi_value Current(napi_env env, napi_callback_info info) {
             CGRect r;
             if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)item[(id)kCGWindowBounds],&r)
                 || r.size.width < 2 || r.size.height < 2 || !pid) continue;
+            // With "always on top" off our nonactivating pet can be on
+            // layer zero. Keep it in the mask list, never treat it as a document.
+            NSNumber *number = item[(id)kCGWindowNumber];
+            BOOL pet = pid.intValue == getpid() && layer == 0 &&
+                ([NSApp windowWithWindowNumber:number.integerValue].styleMask & NSWindowStyleMaskNonactivatingPanel);
+            if (alternate && !pet && layer == 0 && r.size.width >= 80 && r.size.height >= 60) {
+                if (pid.intValue == alternate.processIdentifier) front = alternate;
+                alternate = nil;
+            }
             BOOL current = pid.intValue == front.processIdentifier;
             // NSWorkspace can still report an app after its last window on
             // this Space closes. Only return a fallback when it has no window.
-            if (current && layer == 0 && r.size.width >= 80 && r.size.height >= 60) hasOwnerWindow = YES;
-            if (!visible && !hasOwnerWindow && layer == 0 && r.size.width >= 220 && r.size.height >= 170 &&
-                [regularPids containsObject:pid] && item[(id)kCGWindowNumber]) {
-                visible = @{@"window":item[(id)kCGWindowNumber], @"title":item[(id)kCGWindowName] ?: @""};
+            if (current && !pet && layer == 0 && r.size.width >= 80 && r.size.height >= 60) hasOwnerWindow = YES;
+            if (!visible && !hasOwnerWindow && !pet && layer == 0 && r.size.width >= 220 && r.size.height >= 170 &&
+                [regularPids containsObject:pid] && number) {
+                visible = @{@"window":number, @"pid":pid, @"title":item[(id)kCGWindowName] ?: @""};
             }
             NSString *title = current ? item[(id)kCGWindowName] : nil;
             [windows addObject:@{@"id":apps[pid] ?: item[(id)kCGWindowOwnerName] ?: @"",
                 @"name":names[pid] ?: @"",
-                @"window":item[(id)kCGWindowNumber] ?: @0, @"front":@(current),
+                @"window":number ?: @0, @"front":@(current && !pet), @"own":@(pid.intValue == getpid()),
                 @"title":title ?: @"", @"layer":@(layer), @"x":@(r.origin.x), @"y":@(r.origin.y),
                 @"width":@(r.size.width), @"height":@(r.size.height)}];
             if (windows.count >= 180) break;
         }
         double keyIdle = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGEventKeyDown);
         NSDictionary *result = @{@"id":Identifier(front), @"name":front.localizedName ?: @"",
+            @"own":@(front.processIdentifier == getpid()),
             @"secure":@(IsSecureEventInputEnabled()), @"keyIdle":@(std::isfinite(keyIdle) ? MIN(86400., keyIdle) : 86400.),
             @"windows":windows, @"applications":regular, @"visible":!hasOwnerWindow && visible ? visible : NSNull.null};
         NSData *json = [NSJSONSerialization dataWithJSONObject:result options:0 error:NULL];
@@ -74,6 +93,27 @@ static napi_value Current(napi_env env, napi_callback_info info) {
             napi_throw_error(env,NULL,"FOCUS");
             return NULL;
         }
+        return out;
+    }
+}
+
+// Only an explicit invitation may hand focus back. Don't activate anything
+// if a real window took focus between the window list and this call.
+static napi_value ReturnFocus(napi_env env, napi_callback_info info) {
+    @autoreleasepool {
+        size_t argc = 1;
+        napi_value arg, out;
+        int32_t pid = 0;
+        napi_get_cb_info(env,info,&argc,&arg,nullptr,nullptr);
+        BOOL ok = NO;
+        if (argc && napi_get_value_int32(env,arg,&pid) == napi_ok && pid > 0 && pid != getpid() &&
+            NSApp.isActive && NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == getpid() &&
+            !NSApp.keyWindow && !IsSecureEventInputEnabled()) {
+            NSRunningApplication *target = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+            if (target && !target.hidden && target.activationPolicy == NSApplicationActivationPolicyRegular)
+                ok = [target activateWithOptions:0];
+        }
+        napi_get_boolean(env,ok,&out);
         return out;
     }
 }
@@ -176,6 +216,8 @@ static napi_value Init(napi_env env,napi_value exports) {
     napi_value fn;
     napi_create_function(env,"current",NAPI_AUTO_LENGTH,Current,nullptr,&fn);
     napi_set_named_property(env,exports,"current",fn);
+    napi_create_function(env,"returnFocus",NAPI_AUTO_LENGTH,ReturnFocus,nullptr,&fn);
+    napi_set_named_property(env,exports,"returnFocus",fn);
     napi_create_function(env,"capture",NAPI_AUTO_LENGTH,Capture,nullptr,&fn);
     napi_set_named_property(env,exports,"capture",fn);
     return exports;

@@ -1,4 +1,5 @@
 'use strict'
+require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {setTimeout:delay}=require('node:timers/promises')
@@ -75,7 +76,7 @@ test('untrusted excerpt, vision attachment and context separation; never replay 
   await chat.send({owner:'rana',text:'QA',attachment:preview.id,excerpt:'local excerpt'})
   const request=api.requests[0]
   assert.equal(request.url,'/v1/chat/completions')
-  assert.equal(request.body.response_format.type,'json_object')
+  assert.equal(request.body.response_format,undefined)
   assert.equal(request.body.messages[0].content.includes(float.excerptRule),true)
   const content=request.body.messages.at(-1).content
   assert.deepEqual(JSON.parse(content[0].text),{question:'QA',excerpt:'local excerpt'})
@@ -126,7 +127,7 @@ test('cancel, concurrent sends, provider failures and invalid output cannot pers
   }
   assert.equal(db.history('rana').length,0)
   assert.ok(!api.requests.some(r=>r.url==='/v1/other'))
-  await chat.configure({ai:{...ai,model:'json',json:false}})
+  await chat.configure({ai:{...ai,model:'json',output:'prompt'}})
   await chat.send({owner:'rana',text:'ok'})
   assert.equal(api.requests.at(-1).body.response_format,undefined)
   assert.equal(db.history('rana').length,2)
@@ -210,7 +211,7 @@ test('local crop only submits the bounded selection, not the original, and inval
 
 test('DeepSeek screenshots reserve output for the reply and distinguish empty, filtered and truncated responses',async t=>{
   const {db,ai,image}=await demo(t)
-  const config={...ai,base:'https://api.deepseek.com',preset:'deepseek',thinking:'low',model:'deepseek-flash',json:true}
+  const config={...ai,base:'https://api.deepseek.com',preset:'deepseek',thinking:'low',model:'deepseek-flash',output:'auto'}
   const messages=messagesFor(db.role,[],'看图',image)
   const requests=[]
   let choice,stream=true
@@ -374,14 +375,16 @@ test('DeepSeek keeps assistant history structured and repeats the reply schema o
   const msgs=api.requests.at(-1).body.messages
   assert.equal(msgs[1].content,'first')
   assert.deepEqual(JSON.parse(msgs[2].content),{text:api.response.text,ja:api.response.ja,emotion:'happy'})
-  assert.match(msgs[3].content[0].text,/^second\n.*JSON.*text、ja、emotion、gesture/)
+  assert.equal(msgs[3].content[0].text,'second')
+  assert.match(msgs[0].content,/JSON.*text、ja、emotion、gesture/)
   assert.equal(msgs[3].content[1].type,'image_url')
   assert.equal(db.history('rana').at(-2).text,'second')
   const single=messagesFor(db.role,db.history('rana'),'Q',null,'excerpt',false,{preset:'custom',protocol:'deepseek'})
   assert.equal(JSON.parse(single[2].content).ja,undefined)
   const input=JSON.parse(single.at(-1).content)
   assert.equal(input.excerpt,'excerpt')
-  assert.match(input.question,/^Q\n.*text、emotion、gesture/)
+  assert.equal(input.question,'Q')
+  assert.match(single[0].content,/JSON.*text、emotion、gesture/)
   assert.ok(!JSON.stringify(single).includes('base64'))
 })
 
@@ -427,25 +430,20 @@ test('timed-out credential saves do not overwrite the active configuration after
   assert.equal(db.state.ai.model,ai.model)
   assert.equal(chat.busy(),false)
 })
-test('empty DeepSeek JSON has one bounded recovery only for plain text, no duplicate transcript',async t=>{
-  const {ai,chat,events,db}=await demo(t)
-  await chat.configure({ai:{...ai,preset:'deepseek',json:true}})
+test('empty JSON never triggers a silent retry in a different format',async t=>{
+  const {ai,chat,db}=await demo(t)
+  await chat.configure({ai:{...ai,preset:'deepseek'}})
   const requests=[]
   t.mock.method(globalThis,'fetch',async (url,options)=>{
-    const body=JSON.parse(options.body)
-    requests.push(body)
-    return new Response(JSON.stringify({choices:[{message:{content:body.response_format?'    ':'{"text":"找到了。"}'},finish_reason:'stop'}]}))
+    requests.push(JSON.parse(options.body))
+    return Response.json({choices:[{message:{content:'   '},finish_reason:'stop'}]})
   })
-  await chat.send({owner:'rana',text:'你好'})
-  assert.equal(requests.length,2)
-  assert.equal(requests[1].response_format,undefined)
-  assert.equal(requests[1].stream,false)
-  assert.equal(db.history('rana').length,2)
-  assert.equal(events.filter(e=>e.data?.phase==='recovering').length,1)
+  await assert.rejects(chat.send({owner:'rana',text:'你好'}),/REPLY_EMPTY/)
   await assert.rejects(chat.send({owner:'rana',text:'你好',excerpt:'网页片段'}),/REPLY_EMPTY/)
   await assert.rejects(chat.ambient('可见片段',new AbortController().signal),/REPLY_EMPTY/)
-  assert.equal(requests.length,4)
-  assert.equal(db.history('rana').length,2)
+  assert.equal(requests.length,3)
+  assert(requests.every(r=>r.response_format.type==='json_object'))
+  assert.equal(db.history('rana').length,0)
 })
 test('stop reading at SSE DONE even when the server keeps the connection open',async t=>{
   const {ai,chat}=await demo(t)
@@ -484,10 +482,10 @@ test('when a system prompt steals focus, a delayed unlock resumes only future ac
   assert.equal(api.requests.length,0)
 })
 
-test('Rana keeps complete examples and strict decoding on DeepSeek Flash with no extra observation on retry',async t=>{
+test('an explicit schema applies to all observations and never resends an image on an aside',async t=>{
   const {chat,ai,db,image}=await demo(t)
   const sent=[]
-  const config={...ai,preset:'deepseek',base:'https://api.deepseek.com',model:'deepseek-flash',thinking:'off',json:true,vision:true}
+  const config={...ai,preset:'openai',base:'https://api.openai.com/v1',model:'my-model',thinking:'off',output:'json_schema',vision:true}
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     assert.equal(url.href,config.base+'/chat/completions')
     sent.push(JSON.parse(options.body))
@@ -525,11 +523,11 @@ test('Rana keeps complete examples and strict decoding on DeepSeek Flash with no
     assert(examples(body).every(ex=>!Object.hasOwn(ex,'ja')))
   }
   assert.equal(db.history('rana').length,0)
-  await chat.configure({ai:{...config,json:false}})
-  await chat.ambient('关闭 JSON 模式')
+  await chat.configure({ai:{...config,output:'prompt'}})
+  await chat.ambient('仅使用提示词')
   assert.equal(sent.at(-1).response_format,undefined)
   assert.equal(examples(sent.at(-1)).length,2)
-  await chat.configure({ai:{...config,model:'other'}})
+  await chat.configure({ai:{...config,model:'other',output:'auto'}})
   await chat.ambient('其他模型')
   assert.deepEqual(sent.at(-1).response_format,{type:'json_object'})
 })

@@ -25,6 +25,10 @@ function installGeometryStub() {
     static fromMoc(moc) {
       const model = new Model()
       model.offscreens = { count: moc.offscreen ? 1 : 0 }
+      if (window.noGroups) {
+        model.parts = { count: 0, ids: [], opacities: [] }
+        model.drawables.parentPartIndices = [-1]
+      }
       return model
     }
     constructor() {
@@ -50,7 +54,7 @@ function installGeometryStub() {
       this.last = Array.from(this.parameters.values)
       const s = this.last[4] * 0.4
       this.drawables.vertexPositions[0].set([-s,-.8,s,-.8,s,.8,-s,.8])
-      this.drawables.opacities[0] = this.parts.opacities[0]
+      this.drawables.opacities[0] = this.parts.opacities[0] ?? 1
     }
     release() { probe.releases++ }
   }
@@ -83,6 +87,7 @@ async function testFiles() {
     },
   }
   json('shape.model3.json', descriptor)
+  json('plain.model3.json', {FileReferences:{Moc:'test.moc3',Textures:['ink.png']}})
   for (const invalid of ['bad', 'new', 'layers']) {
     json(invalid + '.model3.json', { FileReferences: { ...descriptor.FileReferences, Moc: invalid + '.moc3' } })
   }
@@ -90,7 +95,8 @@ async function testFiles() {
   add(file + 'bad.moc3', 'application/octet-stream', Buffer.from('MOC3\x01'))
   add(file + 'new.moc3', 'application/octet-stream', Buffer.from('MOC3\xffa', 'latin1'))
   add(file + 'layers.moc3', 'application/octet-stream', Buffer.from('MOC3\x01b'))
-  json('names.cdi3.json', { Parameters: [{ Id: 'ParamWidth', Name: '横向比例' }] })
+  json('names.cdi3.json', { Parameters: [{ Id: 'ParamWidth', Name: '横向比例' }],
+    Parts: [{ Id: 'PartInk', Name: '上衣' }] })
   json('wide.exp3.json', { Type: 'Live2D Expression', FadeInTime: 0, FadeOutTime: 0,
     Parameters: [{ Id: 'ParamWidth', Value: 1.3, Blend: 'Multiply' }] })
   for (const [name, value] of [['smile01', 0.74], ['frown', -0.63]]) {
@@ -117,6 +123,41 @@ async function testFiles() {
   return paths
 }
 
+test('a model with no display names or clothing labels works with and without part groups', async t => {
+  const {page,consoleErrors} = await liveBrowser(t,await testFiles())
+  for (const noGroups of [false,true]) {
+    const id=noGroups?'@mesh/Mesh':'PartInk'
+    const result=await page.evaluate(async ({id,noGroups})=>{
+      const {createLive}=await import('/live.js')
+      window.noGroups=noGroups
+      const stage=await createLive(document.querySelector('main'),'/models/shape/plain.model3.json',3)
+      const look={outfit:'',expression:'',params:{},parts:{},x:0,y:0,zoom:1}
+      stage.pause(true)
+      stage.apply(look)
+      const original=stage.snapshot()
+      const quick=stage.dyePalette(),manual=stage.partPalette()
+      const picked=stage.pickParts(150,60), hole=stage.pickParts(150,200)
+      stage.apply({...look,partDyes:{[id]:'#00FF00'}})
+      const dyed=stage.snapshot()
+      stage.apply({...look,parts:{[id]:0}})
+      const hidden=stage.hit(150,60)===null
+      stage.apply(look)
+      const restored=stage.snapshot()===original
+      stage.destroy()
+      return {quick,manual,picked,hole,dyed,hidden,restored}
+    },{id,noGroups})
+    assert.deepEqual(result.quick,{})
+    assert.deepEqual(Object.keys(result.manual),[id])
+    assert.deepEqual(result.picked,[id])
+    assert.deepEqual(result.hole,[])
+    assert.ok(result.hidden && result.restored)
+    const data=await sharp(Buffer.from(result.dyed.split(',')[1],'base64')).raw().toBuffer()
+    const i=(60*300+150)*4
+    assert.ok(data[i+1]>200 && data[i]<60 && data[i+2]<60)
+  }
+  assert.deepEqual(consoleErrors,[])
+})
+
 test('Live2D framework integration with a synthetic WebGL quad', { timeout: 60000 }, async t => {
   const paths = await testFiles()
   const { page, consoleErrors, requests } = await liveBrowser(t, paths, {deviceScaleFactor: 2})
@@ -137,6 +178,23 @@ test('Live2D framework integration with a synthetic WebGL quad', { timeout: 6000
   assert.deepEqual(await page.evaluate(() => scenes.map(s => [
     s.hit(150,60), s.hit(150,200), s.hit(150,320), s.hit(5,30), s.hit(-1,-1),
   ])), [['head',null,'body',null,null], ['head',null,'body',null,null]])
+  const trial = await page.evaluate(() => {
+    const [a,b] = scenes
+    const palette = a.dyePalette()
+    const key = Object.keys(palette).find(k => palette[k] === '#F00000')
+    const before = a.snapshot(), other = b.snapshot()
+    a.apply({...look, dyes: {[key]: '#00FF00'}})
+    const dyed = a.snapshot()
+    a.apply(look)
+    return {palette,dyed,restored:before===a.snapshot(),isolated:other===b.snapshot()}
+  })
+  assert.deepEqual(Object.values(trial.palette).sort(), ['#0000F0','#F00000'])
+  assert.ok(trial.restored && trial.isolated)
+  const pixels = await sharp(Buffer.from(trial.dyed.split(',')[1], 'base64')).raw().toBuffer()
+  const sample = y => [...pixels.subarray((y*600+300)*4,(y*600+301)*4)]
+  assert.deepEqual(sample(120), [0,255,0,255])
+  assert.deepEqual(sample(400), [0,0,0,0])
+  assert.deepEqual(sample(680), [0,0,240,255])
   await page.evaluate(() => {
     scenes[0].gaze(1, 1)
     scenes[0].apply({ ...look, expression: 'wide',

@@ -8,6 +8,7 @@ export const modelWarning=ref('')
 export const closer=ref(true)
 export const pausedPreview=ref(false)
 export const inspecting=ref(false)
+export const partPicker=shallowRef<(ids:string[])=>void>()
 export function focusLook(look:Appearance,model?:Model){
   const zoom=model?.version===2?1.14:model?.performance?1.28:1.78
   return {...look,zoom:Math.min(3,zoom*look.zoom),y:Math.min(1,look.y+(zoom-1)*0.47)}
@@ -34,7 +35,14 @@ export function emptyOutfit(model:Model):Outfit{
   return {id:'preview-'+model.id,modelId:model.id,name:model.label,look:clone(blank)}
 }
 export function picId(o:Outfit){
-  if(o.id.startsWith('outfit-') || o.id.startsWith('preview-'))return o.modelId
+  if(o.id.startsWith('preview-'))return o.modelId
+  if(o.id.startsWith('outfit-')){
+    // Only an unmodified base image can be shared between different wardrobes.
+    const a=o.look
+    if(!a.outfit && !a.expression && !Object.keys(a.dyes||{}).length && !Object.keys(a.partDyes||{}).length &&
+        !Object.keys(a.parts).length && !Object.keys(a.params).length &&
+        a.zoom===1 && !a.x && !a.y)return o.modelId
+  }
   return o.id
 }
 // Render thumbnails sequentially. Two WebGL surfaces are enough even with a large wardrobe.
@@ -73,6 +81,8 @@ async function processQueue(){
         stage.apply(focusLook(clone(item.look),model))
         await new Promise(r=>setTimeout(r,80))
         const image=stage.snapshot?.()
+        const queued=queue.get(id)
+        if(queued && JSON.stringify(queued.look)!==JSON.stringify(item.look))continue
         if(image && image.length>300)pictures[id]=image
         else failed.add(id)
       }catch{failed.add(id)}
@@ -81,11 +91,16 @@ async function processQueue(){
     }
   }finally{running=false}
 }
+let visibleModels:Model[]=[]
+export function previewModels(models:Model[]){
+  visibleModels=models
+  updatePics()
+}
 export function updatePics(){
   queue.clear()
   const items=[equipped.value]
   if(page.value==='wardrobe')items.push(...role.value.looks)
-  if(page.value==='library')items.push(...state.value.models.map(emptyOutfit))
+  if(page.value==='library')items.push(...state.value.characters.map(c=>c.looks.find(o=>o.id===c.active)!),...visibleModels.map(emptyOutfit))
   enqueue(items)
 }
 export function initPictures(){

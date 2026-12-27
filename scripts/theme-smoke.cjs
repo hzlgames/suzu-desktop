@@ -77,7 +77,10 @@ async function main(){
     const {p,app,pet}=instance
     await box(app,1150,780)
     const first=await state(p),model=first.theme.modelId
-    assert.equal(first.theme.value,'rana')
+    const initialTheme=first.current==='rana'?'rana':'suzu'
+    const lineZh=first.greeting.text||copy.fallbackZh
+    const lineJa=first.greeting.ja||copy.fallbackJa
+    assert.equal(first.theme.value,initialTheme)
     assert.equal(first.theme.follow,true)
     assert.equal(first.theme.source,'role')
     assert.equal((await state(pet)).characters[0].prompt,'')
@@ -86,29 +89,29 @@ async function main(){
     const available=first.characters.find(c=>c.id===first.current).looks.filter(look=>
       first.models.some(m=>m.id===look.modelId && first.cores[m.version]))
     if(live)await wait(async()=>(await theme(p)).sampled,'first model sample')
-    await colorIs(p,presets.rana.primary)
-    await colorIs(pet,presets.rana.primary)
+    await colorIs(p,presets[initialTheme].primary)
+    await colorIs(pet,presets[initialTheme].primary)
     await photo(p,'rana')
     await checkLayout(p)
     await p.click('[data-theme-try]')
     if(live){
       await pet.waitForSelector('.pet-line[data-trying=true]')
-      assert.equal(await pet.locator('.pet-line .cn').last().innerText(),copy.ranaZh)
-      assert.equal(await pet.locator('.pet-line .jp').last().innerText(),copy.ranaJa)
+      assert.equal(await pet.locator('.pet-line .cn').last().innerText(),lineZh)
+      assert.equal(await pet.locator('.pet-line .jp').last().innerText(),lineJa)
     }else{
-      await pet.getByText(copy.ranaZh,{exact:true}).waitFor()
+      await pet.getByText(lineZh,{exact:true}).waitFor()
       assert(await p.locator('[data-scope=model]').isDisabled())
     }
     await photo(pet,'pet',true)
-    assert.deepEqual(await p.evaluate(async()=>(await window.suzu.call('chat.history',{owner:'rana'})).data),[])
+    assert.deepEqual(await p.evaluate(async owner=>(await window.suzu.call('chat.history',{owner})).data,first.current),[])
     log('default role, private pet payload, bilingual preview without chat history')
     await p.click('[data-preset=night]')
     await colorIs(pet,presets.night.primary)
-    assert.equal((await theme(p)).value,'rana')
+    assert.equal((await theme(p)).value,initialTheme)
     await photo(p,'night')
     assert.equal(await css(p,'panel-tone'),'dark')
     await p.click('[data-theme-reset]')
-    await colorIs(pet,presets.rana.primary)
+    await colorIs(pet,presets[initialTheme].primary)
     const field=k=>p.locator('[data-hex="'+k+'"]')
     await field('surface').fill('#ffff')
     assert.equal(await field('surface').getAttribute('aria-invalid'),'true')
@@ -128,12 +131,12 @@ async function main(){
     await colorIs(pet,custom.primary)
     await wait(async()=>await css(pet,'pet-opacity')==='85%','bubble opacity')
     assert.equal(await css(p,'highlight'),custom.highlight)
-    assert.equal((await theme(p)).value,'rana')
+    assert.equal((await theme(p)).value,initialTheme)
     await p.click('[data-theme-save]')
     await p.fill('.dialog .control',savedName)
     await p.click('.dialog button[type=submit]')
     await p.waitForSelector('[data-palette]')
-    assert.equal((await theme(p)).value,'rana')
+    assert.equal((await theme(p)).value,initialTheme)
     await p.click('[data-theme-save]')
     await p.fill('.dialog .control',savedName.toUpperCase())
     assert(await p.locator('.dialog button[type=submit]').isDisabled())
@@ -163,13 +166,13 @@ async function main(){
       }
       if(available.length>1){
         const other=await next('next',model)
-        assert.equal((await theme(p)).value,'rana')
-        await colorIs(pet,presets.rana.primary)
+        assert.equal((await theme(p)).value,initialTheme)
+        await colorIs(pet,presets[initialTheme].primary)
         assert.equal(await next('prev',other),model)
         await colorIs(pet,custom.primary)
       }
       await p.click('[data-inherit]')
-      await colorIs(pet,presets.rana.primary)
+      await colorIs(pet,presets[initialTheme].primary)
       assert.equal((await theme(p)).source,'role')
       await p.click('[data-preset=auto]')
       const auto=(await theme(p)).auto
@@ -208,7 +211,7 @@ async function main(){
       await photo(p,'text-only')
       await checkLayout(p)
     }
-    await save(p,'role.select',{id:'rana'})
+    await save(p,'role.select',{id:first.current})
     assert.deepEqual((await theme(p)).value,prior)
     await p.click('[data-preset=rana]')
     await p.click('[data-theme-apply]')

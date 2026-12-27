@@ -1,10 +1,11 @@
 import type { Cubism2InternalModel, Cubism4InternalModel } from '@jannchie/pixi-live2d-display'
 import type { Control, Emotion, Gesture, Appearance, Rig } from '../stage'
 import { list, record, resource, type Format, type Loaded, type Warning } from './assets'
+import { meshPartId } from './dyeMeshes'
 
 export const clamp = (v: number, lo: number, hi: number, fallback = 0) =>
   Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
-type Link = Omit<Control, 'value'> & { rendered?: number; read(): number; write(value: number): void }
+type Link = Omit<Control, 'value'> & { parentId?: string; rendered?: number; read(): number; write(value: number): void }
 type Links = { params: Map<string, Link>; parts: Map<string, Link> }
 const keyOf = (s: string) => s.toLowerCase().replace(/[\s_-]/g, '').replace(/^param/, '')
 const set = (link: Link, value: number) => link.write(clamp(value, link.min, link.max, link.default))
@@ -21,12 +22,30 @@ function modernLinks(loaded: Loaded): Links {
       write: v => model.setParameterValueByIndex(i, v),
     })
   }
+  const tree = model.getModel().parts
   for (let i = 0; i < model.getPartCount(); i++) {
     const id = model.getPartId(i)
     parts.set(id, {
+      parentId: tree.ids[tree.parentIndices?.[i]],
       id, name: loaded.names.get(id), min: 0, max: 1, default: model.getPartOpacityByIndex(i),
       read: () => model.getPartOpacityByIndex(i), write: v => model.setPartOpacityByIndex(i, v),
     })
+  }
+  // Models exported without part groups can still expose independent drawables.
+  // Scale their rendered opacity without changing the Core's animation buffers.
+  const drawables = model.getModel().drawables
+  const factors = new Map<number, number>()
+  for (let i = 0; i < drawables.count; i++) {
+    const parent = drawables.parentPartIndices?.[i]
+    if (parent >= 0 && parent < tree.count) continue
+    const name = drawables.ids[i], id = meshPartId(name)
+    factors.set(i, 1)
+    parts.set(id, { id, name, min: 0, max: 1, default: 1,
+      read: () => factors.get(i)!, write: v => { factors.set(i,v) } })
+  }
+  if (factors.size) {
+    const authoredOpacity = model.getDrawableOpacity.bind(model)
+    model.getDrawableOpacity = i => authoredOpacity(i) * (factors.get(i) ?? 1)
   }
   return { params, parts }
 }
@@ -307,7 +326,11 @@ export function createDriver(loaded: Loaded, version: Format, warn: Warning) {
     },
     inspect(): Rig {
       return {
-        params: controls(links.params, forcedParams), parts: controls(links.parts, forcedParts),
+        params: controls(links.params, forcedParams),
+        parts: controls(links.parts, forcedParts).map(part => {
+          const link = links.parts.get(part.id)!
+          return { ...part, parentId: link.parentId, baseOpacity: previousParts.get(link) ?? link.read() }
+        }),
         expressions: [...entries.expressions.keys()], motions: [...entries.motions.keys()],
       }
     },

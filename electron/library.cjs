@@ -17,7 +17,12 @@ const MAX_JSON = 8 * MiB
 const MAX_FILE = 96 * MiB
 const MAX_BYTES = 1024 * MiB
 const MAX_ENTRIES = 12000
-const MAX_MODELS = 128
+// A folder may contain an entire wardrobe. ZIP budgets stay independent
+// of these larger local limits, including for archives inside a directory.
+const MAX_LOCAL_ENTRIES = 120000
+const MAX_LOCAL_MODELS = 2048
+const MAX_LOCAL_BYTES = 16 * MAX_BYTES
+const MAX_ZIP_MODELS = 128
 const MAX_ASSETS = 2048
 const MAX_METADATA = 4 * MiB
 const MAX_PENDING = 24 * MiB
@@ -83,10 +88,10 @@ function cleanSidecar(data, suffix) {
 
 // The virtual file index folds macOS decomposed Unicode and allows a unique
 // case-insensitive match for packages authored on Windows.
-function createSource(name) {
+function createSource(name, budget = MAX_BYTES) {
   const files = new Map()
   const insensitive = new Map()
-  let remaining = MAX_BYTES
+  let remaining = budget
   return {
     name, files,
     add(file, size, read) {
@@ -97,7 +102,7 @@ function createSource(name) {
       files.set(normalized, async (limit = MAX_FILE) => {
         if (!Number.isSafeInteger(size) || size <= 0 || size > limit) invalid('文件为空或超过大小限制：' + file)
         remaining -= size
-        if (remaining < 0) invalid('本次导入超过 1 GiB，请分批导入')
+        if (remaining < 0) invalid('本次导入超过 ' + budget / MAX_BYTES + ' GiB，请分批导入')
         const bytes = await read()
         if (bytes.length !== size) invalid('文件损坏或导入过程中被修改：' + file)
         return bytes
@@ -116,7 +121,7 @@ function createSource(name) {
 async function readLocal(base, file, size) {
   const actual = await fsp.realpath(file)
   const rel = path.relative(base, actual)
-  if (rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) invalid('不允许读取目录外的文件')
+  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) invalid('不允许读取目录外的文件')
   const handle = await fsp.open(actual, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
   try {
     const stat = await handle.stat()
@@ -134,8 +139,8 @@ async function readLocal(base, file, size) {
   }
 }
 
-async function directorySource(base, selected, cache) {
-  const source = createSource(path.basename(base))
+async function directorySource(base, selected, cache, exclude) {
+  const source = createSource(path.basename(base), selected ? MAX_BYTES : MAX_LOCAL_BYTES)
   const archives = []
   let count = 0
   // A single JSON selection may be on the Desktop. Restrict recursion to
@@ -180,10 +185,11 @@ async function directorySource(base, selected, cache) {
   async function walk(dir, prefix, depth) {
     if (depth > 24) invalid('模型包的目录层级过深')
     for await (const item of await fsp.opendir(dir)) {
-      if (++count > MAX_ENTRIES) invalid('所选目录过大，请仅选择模型所在文件夹')
+      if (++count > (selected ? MAX_ENTRIES : MAX_LOCAL_ENTRIES)) invalid('所选目录过大，请仅选择模型所在文件夹')
       if (ignored(item.name) || item.isSymbolicLink()) continue
       const file = path.join(dir, item.name)
       const relative = prefix + item.name
+      if (exclude?.has(relative.normalize('NFC'))) continue
       if (item.isDirectory()) {
         if (path.resolve(file) === cache) continue
         const key = item.name.normalize('NFC').toLowerCase()
@@ -371,6 +377,8 @@ async function normalizeModel(source, names, candidate, stage) {
   const motions = []
   const alias = entry.replace(/[?#%]/g, '_')
   const dir = posix.dirname(alias)
+  const originalDir = posix.dirname(entry)
+  let standalone = !generated
   let pixels = 0
   function warn(message) {
     if (warnings.length < 12 && !warnings.includes(message)) warnings.push(message)
@@ -409,6 +417,7 @@ async function normalizeModel(source, names, candidate, stage) {
     }
     const ref = 'assets/' + diskName(files.length, suffix)
     await write(data, suffix, posix.join(dir, ref))
+    if (originalDir !== '.' && !file.startsWith(originalDir + '/')) standalone = false
     reused.set(key, ref)
     return ref
   }
@@ -446,6 +455,17 @@ async function normalizeModel(source, names, candidate, stage) {
 
   const file = v3 ? 'File' : 'file'
   const name = v3 ? 'Name' : 'name'
+  // Older cached models can inherit a trailing space or a long title from
+  // a motion filename. Preserve that exact title when reading back our own
+  // normalized references, including standalone copies of the model folder.
+  const portable = candidate.portable || src[v3 ? 'Moc' : 'model'] === dest[v3 ? 'Moc' : 'model']
+  function assetLabel(row, info) {
+    const title = row?.[name]
+    if (portable && row?.[file] === info.ref && typeof title === 'string' && title.length && title.length <= 2048) {
+      return title
+    }
+    return label(title) || info.name
+  }
   const exKey = v3 ? 'Expressions' : 'expressions'
   const moKey = v3 ? 'Motions' : 'motions'
   const ex = asArray(src[exKey])
@@ -460,7 +480,7 @@ async function normalizeModel(source, names, candidate, stage) {
   for (const row of ex.length ? ex : inferred.expressions.map(auto => ({auto}))) {
     const info = await optional(typeof row === 'string' ? row : row?.[file], ex.length ? null : row.auto, v3 ? 'exp3.json' : 'exp.json', '表情')
     if (!info) continue
-    const base = label(row?.[name]) || info.name
+    const base = assetLabel(row, info)
     let unique = base
     let next = expressionCounters.get(base) || 2
     while (expressionNames.has(unique)) unique = base + ' ' + next++
@@ -475,7 +495,7 @@ async function normalizeModel(source, names, candidate, stage) {
     const info = await optional(typeof row === 'string' ? row : row?.[file], auto, v3 ? 'motion3.json' : 'mtn', '动作')
     if (!info) return
     const rows = dest[moKey][group] ||= []
-    const title = label(row?.[name]) || info.name
+    const title = assetLabel(row, info)
     const motion = {[file]: info.ref, [name]: title}
     for (const key of v3 ? ['FadeInTime', 'FadeOutTime'] : ['fade_in', 'fade_out']) {
       if (Number.isFinite(row?.[key])) motion[key] = row[key]
@@ -510,7 +530,7 @@ async function normalizeModel(source, names, candidate, stage) {
   }
   const metadata = JSON.stringify({model, files})
   if (Buffer.byteLength(metadata) > MAX_METADATA) invalid('模型索引过大')
-  return {model, files, async flush() {
+  return {model, files, standalone, async flush() {
     for (const writeFile of pending) await writeFile()
     await fsp.writeFile(path.join(stage, 'index.json'), metadata, {flag: 'wx', mode: 0o600})
   }}
@@ -544,6 +564,11 @@ function createLibrary(root) {
     return next
   }
 
+  async function ensureCache() {
+    await fsp.mkdir(cache, {recursive: true, mode: 0o700})
+    if (!(await fsp.lstat(cache)).isDirectory()) invalid('模型缓存不能使用链接或特殊文件')
+  }
+
   async function readCache(id) {
     if (!ID.test(id)) return null
     const folder = path.join(cache, id)
@@ -569,7 +594,9 @@ function createLibrary(root) {
         if ((!seen || seen.stamp !== file.stamp || seen.hash !== file.hash) &&
             !(await verifyFile(filename, file.hash))) return null
       }
-      if (files.at(-1).path !== model.entry || contentId(files) !== id) return null
+      if (files.at(-1).path !== model.entry ||
+          files.at(-1).suffix !== (model.version === 3 ? 'model3.json' : 'model.json') ||
+          contentId(files) !== id) return null
       return {model, files}
     } catch { return null }
   }
@@ -589,7 +616,7 @@ function createLibrary(root) {
       const id = data.model.id
       const final = path.join(cache, id)
       const previous = await readCache(id)
-      if (previous) return remember(previous)
+      if (previous) return {model: remember(previous), standalone: data.standalone}
       await data.flush()
       // Keep incomplete caches for recovery. A failed import never replaces
       // a complete model or changes any source file.
@@ -604,31 +631,33 @@ function createLibrary(root) {
       for (const [i, file] of data.files.entries()) {
         file.stamp = fingerprint(await fsp.lstat(path.join(final, diskName(i, file.suffix))))
       }
-      return remember(data)
+      return {model: remember(data), standalone: data.standalone}
     } finally {
       await fsp.rm(stage, {recursive: true, force: true})
     }
   }
 
-  async function importPath(absolutePath) {
+  async function importPath(absolutePath, {exclude, onModel} = {}) {
     if (typeof absolutePath !== 'string' || !path.isAbsolute(absolutePath)) invalid('请选择本机的模型文件或目录')
     const input = path.resolve(absolutePath)
     const info = await fsp.lstat(input)
     if (!info.isFile() && !info.isDirectory()) invalid('不支持快捷方式、链接或特殊文件')
-    await fsp.mkdir(cache, {recursive: true, mode: 0o700})
+    await ensureCache()
     const models = new Map()
     const warnings = []
-    let count = 0
+    let localCount = 0, archiveCount = 0
     const warn = (file, err) => {
       if (warnings.length < 32) warnings.push(file + '：' + err.message.slice(0, 240))
     }
-    async function consume(source, selected, matches) {
+    async function consume(source, selected, matches, archive = '') {
       const names = [...source.files.keys()].sort(order)
       const manifests = selected ? matches : names.filter(n => MANIFEST.test(n))
       const used = new Set()
       async function attempt(file, isRaw) {
-        if (++count > MAX_MODELS) {
-          if (count === MAX_MODELS + 1) warnings.push('一次最多处理 128 个模型，其余请分批导入。')
+        const count = archive ? ++archiveCount : ++localCount
+        const limit = archive ? MAX_ZIP_MODELS : MAX_LOCAL_MODELS
+        if (count > limit) {
+          if (count === limit + 1) warnings.push('一次最多处理 ' + limit + ' 个模型，其余请分批导入。')
           return
         }
         try {
@@ -649,8 +678,10 @@ function createLibrary(root) {
             moc = source.find(file, ref)
             used.add(moc)
           }
-          const model = await store(source, names, {entry, moc, version, doc, generated: isRaw})
+          const {model, standalone} = await store(source, names, {entry, moc, version, doc, generated: isRaw})
           models.set(model.id, model)
+          // The cached entry may refer to an earlier import of this model.
+          onModel?.(model, {entry, archive, standalone})
         } catch (err) { warn(file, err) }
       }
       for (const file of manifests) await attempt(file, false)
@@ -663,15 +694,17 @@ function createLibrary(root) {
       }
     }
     if (info.isFile() && /\.zip$/i.test(input)) {
-      await zipSource(input, consume)
+      await zipSource(input, source => consume(source, null, null, path.basename(input)))
     } else {
       const selected = info.isDirectory() ? null : path.basename(input)
       if (selected && !/\.(?:json|moc3?)$/i.test(input)) invalid('仅支持文件夹、ZIP、模型清单和 MOC 文件')
       const base = await fsp.realpath(selected ? path.dirname(input) : input)
-      const {source, archives, matches} = await directorySource(base, selected, cache)
+      const {source, archives, matches} = await directorySource(base, selected, cache, exclude)
       await consume(source, selected?.normalize('NFC'), matches)
       for (const archive of archives.sort(order)) {
-        try { await zipSource(archive, consume) } catch (err) { warn(path.basename(archive), err) }
+        const relative = path.relative(base, archive).split(path.sep).join('/').normalize('NFC')
+        try { await zipSource(archive, source => consume(source, null, null, relative)) }
+        catch (err) { warn(path.basename(archive), err) }
       }
     }
     if (!models.size && !warnings.length && info.isFile()) warnings.push('文件中没有可识别的 Live2D 模型')
@@ -679,7 +712,7 @@ function createLibrary(root) {
   }
 
   async function list() {
-    await fsp.mkdir(cache, {recursive: true, mode: 0o700})
+    await ensureCache()
     const found = []
     const seen = new Set()
     for (const id of await fsp.readdir(cache)) {
@@ -700,14 +733,61 @@ function createLibrary(root) {
     const folder = path.join(cache, id)
     const full = path.join(folder, file.name)
     try {
-      if (!fs.lstatSync(folder).isDirectory()) return null
+      if (!fs.lstatSync(cache).isDirectory() || !fs.lstatSync(folder).isDirectory()) return null
       const stat = fs.lstatSync(full)
       if (stat.isFile() && fingerprint(stat) === file.stamp) return full
     } catch {}
     return null
   }
 
-  return {importPath: file => schedule(() => importPath(file)), list: () => schedule(list), resolve}
+  // Only expose disk paths to trusted main-process code, and only for a
+  // verified cache record. Never use logical user-supplied paths on disk.
+  async function exportFiles(id) {
+    await ensureCache()
+    const data = await readCache(id)
+    if (!data) {
+      available.delete(id)
+      return null
+    }
+    const model = remember(data)
+    const files = data.files.map(({suffix, bytes, hash}, i) => {
+      const name = diskName(i, suffix)
+      return {name, suffix, bytes, hash, path: path.join(cache, id, name)}
+    })
+    return {model, files}
+  }
+
+  // A transfer package contains separate normalized models. Re-validate each
+  // model with the ordinary importer without extracting arbitrary ZIP paths.
+  async function importPortable({name, version, files}) {
+    if (![2, 3].includes(version) || !Array.isArray(files) ||
+        files.length < 3 || files.length > MAX_ASSETS + 1) invalid('迁移包的模型信息有误')
+    const entry = version === 3 ? 'model3.json' : 'model.json'
+    const source = createSource(label(name) || 'Live2D')
+    for (const file of files) {
+      const asset = /^assets\/[0-9]{4}\.(.+)$/.exec(file.name)
+      if (file.name !== entry && (!asset || !ALLOWED_SUFFIX.test(asset[1]) || MANIFEST.test(file.name))) {
+        invalid('迁移包的模型路径有误')
+      }
+      source.add(file.name, file.bytes, file.read)
+    }
+    const read = source.files.get(entry)
+    if (!read) invalid('迁移包缺少模型清单')
+    const doc = readJson(await read(MAX_JSON))
+    if (!record(doc) || !!record(doc.FileReferences) !== (version === 3)) invalid('迁移包的模型版本有误')
+    doc.name = source.name
+    const moc = source.find(entry, version === 3 ? doc.FileReferences.Moc : doc.model)
+    await ensureCache()
+    const {model} = await store(source, [...source.files.keys()].sort(order),
+      {entry, moc, version, doc, generated: false, portable: true})
+    return model
+  }
+
+  return {
+    root: cache, importPath: (file, options) => schedule(() => importPath(file, options)),
+    list: () => schedule(list), resolve, exportFiles: id => schedule(() => exportFiles(id)),
+    importPortable: input => schedule(() => importPortable(input))
+  }
 }
 
 module.exports = {createLibrary}

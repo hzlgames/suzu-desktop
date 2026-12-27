@@ -1,20 +1,22 @@
 'use strict'
+const {collectionOf}=require('./collections.cjs')
 const {randomUUID}=require('node:crypto')
 const {assert,cut,limit}=require('./data.cjs')
 const {ask,parseHeaders,messagesFor,ambientMessages,asideMessages,normalizeAi,normalizeEndpoint,localReply}=require('./dialogue.cjs')
-const {asideIdeas}=require('../resources/personas/browse.json')
+const {banks}=require('./personas.cjs')
 const floating=require('../resources/float.json')
 const ui=require('../resources/ui.json')
 function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,notify,ownSources=()=>[],keyTimeout=15000,onKeyAccess=()=>{},wantsJa=()=>store.state.desktop.bilingual||store.state.desktop.japaneseOnly}) {
-  let job,shot,expiry,turn=0,saving=false
+  let job,shot,expiry,turn=0,saving=false,generation=0
   const unlocking=new Map()
   let credentialRevision=0
   const choices=new Map()
   // Rotate subjects, never sentences or past conversations. The model chooses
   // whether to use the idea and writes both languages, expression and gesture.
-  let ideas=[],lastIdea
-  function nextIdea(){
-    if(!ideas.length)ideas=asideIdeas.slice()
+  let ideas=[],lastIdea,previousKey
+  function nextIdea(key){
+    if(key!==previousKey || !ideas.length)ideas=banks[key].ideas.slice()
+    previousKey=key
     let index=Math.floor(Math.random()*ideas.length)
     if(ideas[index]===lastIdea)index=(index+1)%ideas.length
     lastIdea=ideas.splice(index,1)[0]
@@ -22,7 +24,7 @@ function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,n
   }
   const clearShot=()=>{turn++;shot=undefined;choices.clear();clearTimeout(expiry)}
   function busy(){return !!job || saving}
-  function stop(){job?.abort();clearShot()}
+  function stop(){generation++;job?.abort();clearShot()}
   let lastSettingsOpen=-Infinity
   function checkVision(afterCapture=false) {
     assert(store.state.ai.preset!=='offline','OFFLINE')
@@ -140,26 +142,47 @@ function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,n
     unlocking.set(base,entry)
     return entry.task
   }
-  function headerText(ai,payload={}){
+  function selection(payload={}){
+    const owner=store.role.id
+    if(payload.scope!==undefined || payload.owner!==undefined)assert(payload.owner===owner,'CANCEL')
+    const scope=payload.scope===undefined?store.aiScope:payload.scope
+    assert(scope==='default' || scope==='role')
+    return {scope,owner}
+  }
+  function headerText(ai,payload,id){
     if(ai.preset!=='custom')return ''
-    if(payload.headers===undefined)return keyFor('headers:'+ai.base)
+    if(payload.headers===undefined)return keyFor(id)
     parseHeaders(payload.headers)
     return payload.headers.trim()
   }
-  function hasHeaders(base){
-    try{return store.hasKey('headers:'+normalizeEndpoint(base))}catch{return false}
+  function hasCredential(value,kind){
+    try{
+      const request=typeof value==='string'?{base:value}:value
+      const {scope,owner}=selection(request)
+      const ids=store.aiBindings(normalizeEndpoint(request.base),scope,owner)
+      return store.hasKey(ids[kind])
+    }catch{return false}
   }
+  const hasKey=value=>hasCredential(value,'key')
+  const hasHeaders=value=>hasCredential(value,'headers')
   async function credentials(ai,signal,payload={}){
     assert(!signal?.aborted,'CANCEL')
+    const start=generation
+    const {scope,owner}=selection(payload)
+    const ids=store.aiBindings(ai.base,scope,owner)
     const raw=cut(payload.key,4096)
-    const tracked=!raw && payload.headers===undefined && (store.hasKey(ai.base) || (ai.preset==='custom' && hasHeaders(ai.base)))
+    const tracked=scope===store.aiScope && !raw && payload.headers===undefined &&
+      (store.hasKey(ids.key) || (ai.preset==='custom' && store.hasKey(ids.headers)))
     // Track system failures independently of page focus. A Keychain prompt
     // can itself blur the page and cancel the original browser job.
     const revision=tracked?++credentialRevision:0
-    const operation=Promise.all([raw || keyFor(ai.base),headerText(ai,payload)])
+    const header=headerText(ai,payload,ids.headers)
+    const operation=Promise.all([raw || keyFor(ids.key),header])
     const access=vault(()=>operation)
     if(tracked){
-      const report=code=>{if(revision===credentialRevision)onKeyAccess(ai.base,code)}
+      const report=code=>{
+        if(revision===credentialRevision && store.role.id===owner && store.aiScope===scope)onKeyAccess(ai.base,code)
+      }
       access.then(()=>report(''),error=>{
         report(error.message)
         // A completed system dialog can arrive after the UI timeout. Resume
@@ -168,7 +191,7 @@ function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,n
       }).catch(()=>{})
     }
     const [key,headerTextValue]=await (signal?vault(()=>access,signal):access)
-    assert(!signal?.aborted,'CANCEL')
+    assert(!signal?.aborted && owner===store.role.id && start===generation,'CANCEL')
     return {key,headerText:headerTextValue}
   }
   async function unlock(){
@@ -178,10 +201,20 @@ function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,n
   }
   async function configure(payload) {
     assert(!busy(),'BUSY')
+    const start=generation
+    const {scope,owner}=selection(payload)
+    if(payload.inherit===true){
+      assert(payload.scope==='default' && payload.owner===owner)
+      store.useDefaultAi(owner)
+      clearShot()
+      credentialRevision++
+      return
+    }
     const ai=normalizeAi(payload.ai)
+    const ids=store.aiBindings(ai.base,scope,owner)
     const raw=payload.forget?'':cut(payload.key,4096)
     const custom=ai.preset==='custom' && payload.headers!==undefined
-    const text=custom?headerText(ai,payload):''
+    const text=custom?headerText(ai,payload,ids.headers):''
     saving=true
     try{
       let secret=payload.forget?null:undefined,headers=custom?null:undefined
@@ -189,22 +222,22 @@ function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,n
         const encrypted=await vault(async()=>{
           try{
             assert(await safeStorage.isAsyncEncryptionAvailable(),'LOCKED')
-            return await Promise.all([raw?safeStorage.encryptStringAsync(raw,ai.base):secret,
-              text?safeStorage.encryptStringAsync(text,'headers:'+ai.base):headers])
+            return await Promise.all([raw?safeStorage.encryptStringAsync(raw,ids.key):secret,
+              text?safeStorage.encryptStringAsync(text,ids.headers):headers])
           }catch{throw Error('LOCKED')}
         })
         ;[secret,headers]=encrypted
       }
+      assert(owner===store.role.id && start===generation,'CANCEL')
+      store.configure(ai,secret,headers,scope,owner)
       clearShot()
-      store.configure(ai,secret,headers)
       credentialRevision++
       if(secret || headers)onKeyAccess(ai.base,'')
     }finally{saving=false}
   }
-  function hasKey(base){try{return store.hasKey(normalizeEndpoint(base))}catch{return false}}
   async function test(payload){
     const ai=normalizeAi(payload.ai)
-    return ask({ai,...await credentials(ai,undefined,payload),test:true,messages:[{role:'user',content:ui.connect.testMsg}]})
+    return ask({ai,...await credentials(ai,undefined,payload),test:true,messages:[]})
   }
   async function send({text,attachment,owner,excerpt=''},webTurn) {
     assert(!busy(),'BUSY')
@@ -241,7 +274,8 @@ function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,n
         const auth=await credentials(ai,controller.signal)
         assert(!controller.signal.aborted && store.role.id===owner,'CANCEL')
         const history=store.history(owner,undefined,ai.history)
-        value=await ask({ai,...auth,onProgress,signal:controller.signal,recoverEmpty:!image && !excerpt,messages:messagesFor(role,history,input,image,excerpt,wantsJa('reply'),ai),
+        const bilingual=wantsJa('reply')
+        value=await ask({ai,...auth,onProgress,signal:controller.signal,bilingual,messages:messagesFor(role,history,input,image,excerpt,bilingual,ai),
           onPreview:text=>notify('writing',{owner,text})})
       }
       assert(!controller.signal.aborted && store.role.id===owner,'CANCEL')
@@ -256,19 +290,15 @@ function createChat({store,safeStorage,desktopCapturer,systemPreferences,shell,n
   async function ambient(excerpt,signal,scene,onProgress,repeated){
     assert(!busy(),'BUSY')
     const ai=store.state.ai
+    const owner=store.role.id
     const auth=await credentials(ai,signal)
-    assert(!busy() && !signal?.aborted,'CANCEL')
-    const role=store.role,bilingual=wantsJa('companion'),rana=role.id==='rana'
-    const options={ai,...auth,signal,ambient:true,onProgress,allowAside:rana,bilingual}
-    let value
-    try{
-      value=await ask({...options,messages:ambientMessages(role,excerpt,bilingual,scene,rana?nextIdea():'')})
-    }catch(error){
-      if(!rana || ai.preset!=='doubao' || !['BAD_REPLY','REPLY_EMPTY','REPLY_TRUNCATED'].includes(error.message))throw error
-    }
-    if(!rana || (value && !repeated?.(value.text)))return value
+    assert(!busy() && !signal?.aborted && store.role.id===owner,'CANCEL')
+    const role=store.role,bilingual=wantsJa('companion'),key=collectionOf(role)
+    const options={ai,...auth,signal,ambient:true,onProgress,allowAside:!!key,bilingual}
+    const value=await ask({...options,messages:ambientMessages(role,excerpt,bilingual,scene,key?nextIdea(key):'')})
+    if(!key || (value && !repeated?.(value.text)))return value
     assert(!busy() && !signal?.aborted && store.role.id===role.id,'CANCEL')
-    const alternate=await ask({...options,asideOnly:true,messages:asideMessages(role,bilingual,nextIdea())})
+    const alternate=await ask({...options,asideOnly:true,messages:asideMessages(role,bilingual,nextIdea(key))})
     if(alternate?.kind!=='aside')throw Error('BAD_REPLY')
     return alternate
   }

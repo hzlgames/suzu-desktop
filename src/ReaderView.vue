@@ -277,7 +277,7 @@ function copy(value:string){
             <div><h4>{{w.autoAi}}</h4><p class="field-note">{{w.autoHint}}</p></div>
             <Toggle :checked="web.cloud" :label="w.autoAi" :disabled="busy||!ready||!web.live" @change="$event ? scope() : change('cloud',false)"/>
           </div>
-          <p class="hint" v-if="!ready||!web.cloud">{{state.current==='rana'?w.localHint:w.roleHint}}</p>
+          <p class="hint" v-if="!ready||!web.cloud">{{w.localHint}}</p>
           <div v-else class="scope">
             <div class="row spread">
               <b data-reader="scope">{{web.publicWeb?w.scopePublic:w.scopeSelected}}</b>

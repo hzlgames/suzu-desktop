@@ -1,0 +1,9 @@
+{
+  "offline":  {"normal":"prompt",      "thinking":"prompt",      "schema":false},
+  "deepseek": {"normal":"json_object", "thinking":"json_object", "schema":false},
+  "doubao":   {"normal":"json_object", "thinking":"json_object", "schema":true},
+  "openai":   {"normal":"json_object", "thinking":"json_object", "schema":true},
+  "dashscope":{"normal":"json_object", "thinking":"prompt",      "schema":true},
+  "ollama":   {"normal":"json_object", "thinking":"json_object", "schema":true},
+  "custom":   {"normal":"prompt",      "thinking":"prompt",      "schema":true}
+}

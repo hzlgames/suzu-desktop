@@ -1,9 +1,10 @@
 'use strict'
-const topics=require('../resources/personas/rana.smalltalk.json')
+const {banks}=require('./personas.cjs')
 
 // These lines never take a screenshot, page text or previous messages as input.
 // Deal one line per topic per round, using every line before refilling.
-function createSmallTalk(random=Math.random){
+function createSmallTalk(random=Math.random,collection='rana'){
+  const topics=banks[collection].smalltalk
   const all=Object.entries(topics).flatMap(([topic,lines])=>lines.map(line=>({topic,line})))
   let pool=[],last
   return function pick(recent=()=>false){

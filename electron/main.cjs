@@ -1,12 +1,19 @@
 'use strict'
+const {collectionOf}=require('./collections.cjs')
 const {app,BrowserWindow,ipcMain,Menu,Tray,screen,protocol,dialog,shell,nativeImage,desktopCapturer,
   safeStorage,systemPreferences,session,clipboard,powerMonitor} = require('electron')
 const fs=require('node:fs')
 const path=require('node:path')
 const {openStore,assert,cut,personas,cap}=require('./data.cjs')
+const {createFolders}=require('./folders.cjs')
+const {createTransfer,isRolePackage}=require('./transfer.cjs')
+const catalog=require('./catalog.cjs')
 const {createLibrary}=require('./library.cjs')
 const {coreStore,readCore,protocolHandler}=require('./assets.cjs')
 const {createChat}=require('./chat.cjs')
+const {banks}=require('./personas.cjs')
+const {createPacks}=require('./packs.cjs')
+const {packDialog}=require('./pack-dialog.cjs')
 const {createVoice}=require('./voice.cjs')
 const {macCredentials}=require('./credentials.cjs')
 const {createReader}=require('./reader.cjs')
@@ -15,6 +22,7 @@ const browse=require('../resources/reader.json')
 const themes=require('./themes.cjs')
 const themeCopy=require('../resources/theme.json')
 const {randomUUID}=require('node:crypto')
+const {interactionLines}=require('./lines.cjs')
 const {say}=require('./dialogue.cjs')
 const {place,anchor,dimensions,atRest,petArea,controlInset}=require('./layout.cjs')
 const ui=require('../resources/ui.json')
@@ -24,8 +32,7 @@ const dev=!app.isPackaged
 const test=dev && process.env.SUZU_TEST_ROOT && path.isAbsolute(process.env.SUZU_TEST_ROOT)
 const project=app.getAppPath()
 const root=dev?project:process.resourcesPath
-const side=dev?project:path.dirname(process.execPath)
-const builtins=mac && !dev?path.join(root,'models'):null
+const fixtures=test && !process.env.SUZU_TEST_BLANK
 const assets=path.join(project,'resources')
 const panelUrl='suzu://app/index.html?view=panel'
 const petUrl='suzu://app/index.html?view=pet'
@@ -37,7 +44,9 @@ if(test) {
 app.setName('Suzu')
 app.setAppUserModelId('local.suzu.desktop')
 const data=app.getPath('userData')
-let inbox
+const libraryDir=path.join(data,'library')
+const modelFolder=path.join(data,'models')
+let folders,transfer,packs
 const appIcon=path.join(assets,'icon.png')
 protocol.registerSchemesAsPrivileged([{scheme:'suzu',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}])
 let store,cores,library,models=[],chat,tray,pet,panel,observer,quitting=false,visible=true,paused=false
@@ -80,8 +89,9 @@ function popupColors(){
 }
 function asInfo(model) {
   const {id,name,version,entry,warnings,generated,expressions,textures,motions}=model
+  const adapter=catalog.recognize(model)
   return {id,name,version,entry,warnings,generated,expressions:expressions.length,textures,motions:motions.length,
-    label:Object.hasOwn(ui.looks.names,name)?ui.looks.names[name]:name,performance:name==='live2d_rana_003_live_01'}
+    label:catalog.label(model,store.state),aliases:adapter?[adapter.member.aliases,adapter.member.key,adapter.member.name].join(' '):'',performance:!!adapter?.performance}
 }
 function snapshot(isPet=false){
   const {desktop,ai,characters,current}=store.state
@@ -90,12 +100,14 @@ function snapshot(isPet=false){
   const list=isPet?[{...role,voice:undefined,prompt:'',notes:[],looks:[shown],modelThemes:undefined,theme:undefined}]:characters.map(({voice,...profile})=>profile)
   const entries=isPet?models.filter(m=>m.id===shown?.modelId):models
   return {
-    current,greeting,characters:list,desktop,voice:voiceService.view(isPet),ai:isPet?null:ai,platform:process.platform,version:app.getVersion(),visible,paused,
+    current,greeting,lines:isPet?interactionLines(role):{},characters:list,desktop,voice:voiceService.view(isPet),ai:isPet?null:ai,platform:process.platform,version:app.getVersion(),visible,paused,
     // The first paint can precede the first cursor event, especially on a cold start.
     interest:isPet?reader?.snapshot().interest.value:undefined,toolbarInset:isPet?inset:0,theme:visualState(isPet),
-    hasHeaders:!isPet && ai.preset==='custom' && chat.hasHeaders(ai.base),hasKey:isPet?false:store.hasKey(ai.base),models:entries.map(asInfo),cores:cores.info(),
-    scanning,issues:isPet?[]:issues,examples:isPet?[]:(personas[role.id]?.examples || []),
-    inbox:isPet?'':inbox,packaged:app.isPackaged,reader:isPet?null:reader?.snapshot()
+    aiSettings:isPet?undefined:store.aiSettings(),
+    hasHeaders:!isPet && ai.preset==='custom' && chat.hasHeaders(ai.base),hasKey:!isPet && chat.hasKey(ai.base),models:entries.map(asInfo),cores:cores.info(),
+    templates:isPet?[]:Object.entries(personas).map(([key,{name,tagline}])=>({key,name,tagline})),
+    scanning,issues:isPet?[]:issues,suggestions:isPet?[]:(banks[collectionOf(role)]?.suggestions || []),examples:isPet?[]:(personas[collectionOf(role)]?.examples || []),
+    modelFolder:isPet?'':modelFolder,packaged:app.isPackaged,reader:isPet?null:reader?.snapshot()
   }
 }
 function publish(){
@@ -198,8 +210,10 @@ function mutation(action,body) {
     body={...body,frozen:auto}
   }
   store.update(action,body,models)
+  if(action==='role.update'||action==='role.restore')greeting=say(store.role,'greeting')
   if(['theme.apply','theme.inherit','theme.follow'].includes(action))themePreview=null
   afterMutation(old,appearance)
+  if(['role.add','role.remove','role.update','role.restore','look.bind','look.save','look.remove','library.assign','library.rename'].includes(action))void updateFolders()
 }
 function afterMutation(old,appearance){
   const changed=store.state.current!==old
@@ -452,36 +466,137 @@ function petSignal(kind,payload){
       break
   }
 }
-function importFiles(paths,quiet=false){
-  const run=async()=>{
+function libraryTask(run){
+  const current=queue.then(run)
+  queue=current.catch(()=>{})
+  return current
+}
+async function syncFolders(){
+  try{
+    const result=await folders.sync(catalog.groups(store.state,models))
+    return result.warnings
+  }catch(err){return ['模型已保存，整理文件夹时遇到问题。'+errorText(err)]}
+}
+function updateFolders(){
+  return libraryTask(async()=>{
+    const errors=await syncFolders()
+    if(errors.length && !quitting){issues=errors.slice(0,30);publish()}
+  })
+}
+function orderModels(list){
+  return list.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))
+}
+async function collectSource(source,hints){
+  const entries=[]
+  const report=await library.importPath(source,{onModel:(m,info)=>entries.push([m,info])})
+  const single=report.models.length===1
+  const folder=(await fs.promises.lstat(source)).isDirectory()
+  const name=path.basename(source,folder?'':path.extname(source))
+  for(const [m,{entry,archive}] of entries){
+    const dirs=entry.split('/').slice(0,-1)
+    const outer=dirs[0]
+    const group=!single && dirs.length>=2?outer:''
+    const effective=dirs.at(-1)
+    const isGeneric=/^(model3?|default|index|live2d|assets?|runtime)$/i.test(m.name)
+    const suggested=effective && (isGeneric||dirs.length>=2) ? effective :
+      single && (folder||/\.zip$/i.test(source)) ? name : m.name
+    hints.set(m.id,{name:suggested,source,group:group||(!single && folder && !archive && !/^(models?|live2d|模型|我的模型)$/i.test(name)?name:'')})
+  }
+  return report
+}
+function managePack(action,owner,file){
+  return libraryTask(async()=>{
+    const before=store.state.current,appearance=activeLook()?.id
+    const changed=await packDialog({dialog,panel,packs,store,owner,action,file})
+    if(action==='voice.packExport')return changed
+    if(!changed)return null
+    if(before===store.state.current){
+      voiceService.clear()
+      greeting=say(store.role,'greeting')
+    }
+    afterMutation(before,appearance)
+    return snapshot()
+  })
+}
+async function importFiles(paths,{startup=false,scan=false,touched}={}){
+  assert(paths.length<=512,'一次最多选 512 项。也可以直接选包含它们的文件夹。')
+  if(!startup)for(const file of paths){
+    if(/\.suzu-voice\.zip$/i.test(file)){
+      assert(paths.length===1,'请一次导入一个语音包。')
+      const result=await managePack('voice.packImport',store.state.current,file)
+      return result?{voice:result.voice.packName}:null
+    }
+    if(!await isRolePackage(file))continue
+    assert(paths.length===1,'请一次导入一个角色包。')
+    return {preview:await transfer.preview(file)}
+  }
+  return libraryTask(async()=>{
     scanning=true
     notify('scan',true)
-    let count=0
     const previous=new Set(models.map(item=>item.id))
-    const warnings=[]
-    try {
-      for (const source of paths) {
+    const picked=new Map(),hints=new Map(),warnings=[]
+    let folderChanged=false
+    const before=activeLook()?.id
+    const old=store.state.current
+    try{
+      for(const source of paths){
         try{
-          const result=await library.importPath(source)
-          count+=result.models.length
-          warnings.push(...result.warnings)
+          const report=startup?await library.importPath(source):await collectSource(source,hints)
+          for(const m of report.models)picked.set(m.id,m)
+          warnings.push(...report.warnings)
         }catch(err){warnings.push(path.basename(source)+' · '+errorText(err))}
       }
-      const before=activeLook()?.id
-      models=await library.list()
-      models.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))
-      store.seed(models,cores.info())
-      issues=warnings.slice(0,30)
-      if(before!==activeLook()?.id)layout()
-      return {count,added:models.filter(m=>!previous.has(m.id)).length,warnings:issues,quiet}
+      if(scan || startup){
+        try{
+          const report=await folders.scan({touched})
+          folderChanged=report.changed
+          for(const m of report.models)picked.set(m.id,m)
+          for(const [id,hint] of report.hints)hints.set(id,hint)
+          warnings.push(...report.warnings)
+        }catch(err){warnings.push('模型文件夹 · '+errorText(err))}
+      }
+      if(quitting)return
+      if(!startup && !folderChanged && !warnings.length && !picked.size && scan){
+        issues=[]
+        return {count:0,added:0,warnings:[],scan:true}
+      }
+      models=orderModels(await library.list())
+      const added=models.filter(m=>!previous.has(m.id))
+      const manual=!startup && !scan
+      warnings.push(...store.seed(models,cores.info(),{hints,manual:manual?new Set(picked.keys()):undefined,fresh:startup && store.firstRun}))
+      issues=[...warnings,...await syncFolders()].slice(0,30)
+      if(startup || old!==store.state.current)greeting=say(store.role,'greeting')
+      if(!startup && (old!==store.state.current||before!==activeLook()?.id))afterMutation(old,before)
+      // Explicit imports get an editable destination. Reimporting a familiar model
+      // is useful when the same files should be attached to a second character.
+      const selection=[...picked.values()]
+      return {count:picked.size,added:added.length,warnings:issues,scan,
+        groups:manual?catalog.suggestions(store.state,selection,hints):[]}
     } finally{
       scanning=false
       if(!quitting){publish();notify('scan',false)}
     }
-  }
-  const current=queue.then(run)
-  queue=current.catch(()=>{})
-  return current
+  })
+}
+async function packageDialog(out,options){
+  const raw=options?.all?'我的角色':store.role.name
+  const name=raw.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')
+  const filters=[{name:'Suzu 角色包',extensions:['zip']}]
+  const choice=out?await dialog.showSaveDialog(panel,{title:'导出角色包',defaultPath:'Suzu - '+name+'.suzu.zip',filters}):
+    await dialog.showOpenDialog(panel,{title:'导入角色包',filters,properties:['openFile']})
+  if(choice.canceled)return null
+  if(!out)return transfer.preview(choice.filePaths[0])
+  return libraryTask(()=>transfer.exportZip(choice.filePath,options))
+}
+function importPackage(value){
+  return libraryTask(async()=>{
+    const before=activeLook()?.id,old=store.state.current
+    const {models:list,...summary}=await transfer.importZip(value.token,{notes:value.notes===true,roles:value.roles,unassigned:value.unassigned===true,voices:value.voices===true})
+    models=orderModels(list)
+    issues=(await syncFolders()).slice(0,30)
+    afterMutation(old,before)
+    return summary
+  })
 }
 async function importModels(which) {
   const folder=which==='folder'
@@ -505,24 +620,6 @@ async function installCore(){
   publish()
   // A loaded SDK owns process-global state. A hot swap would mix incompatible API objects.
   setTimeout(()=>{for(const win of [pet,panel])if(alive(win))win.reload()},350)
-  return true
-}
-async function transferRole(out){
-  if(out){
-    const name=store.role.name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')
-    const data=store.exportRole()
-    const selection=await dialog.showSaveDialog(panel,{title:ui.extra.backup,defaultPath:name+'.suzu.json',filters:[{name:'Suzu',extensions:['json']}]})
-    if(selection.canceled)return false
-    await fs.promises.writeFile(selection.filePath,data,{mode:0o600})
-  }else{
-    const selection=await dialog.showOpenDialog(panel,{title:ui.extra.restore,properties:['openFile'],filters:[{name:'Suzu',extensions:['json']}]})
-    if(selection.canceled)return false
-    const file=selection.filePaths[0]
-    assert((await fs.promises.stat(file)).size<2000000,'LIMIT')
-    const old=store.state.current
-    store.importRole(await fs.promises.readFile(file,'utf8'))
-    afterMutation(old)
-  }
   return true
 }
 function who(event){
@@ -556,8 +653,12 @@ async function handle(event,kind,value) {
   }
   assert(source==='panel','UNSUPPORTED')
   switch(kind) {
+    case 'voice.packImport':
+    case 'voice.packExport':
+    case 'voice.packDetach':return managePack(kind,value.owner)
     case 'voice.configure':await voiceService.configure(value);publish();return snapshot()
     case 'voice.hasKey':return voiceService.hasKey(value)
+    case 'voice.system':return voiceService.systemVoices()
     case 'voice.preview':
       if(!value.test)send(pet,'voice.stop')
       return voiceService.preview(value)
@@ -600,14 +701,21 @@ async function handle(event,kind,value) {
       return true
     case 'library.folder':return importModels('folder')
     case 'library.file':return importModels('file')
-    case 'library.drop':assert(Array.isArray(value) && value.length>0 && value.length<=12 && value.every(s=>path.isAbsolute(s)));return importFiles(value)
-    case 'library.scan':return importFiles([inbox])
+    case 'library.drop':assert(Array.isArray(value) && value.length>0 && value.every(s=>typeof s==='string' && path.isAbsolute(s)));return importFiles(value)
+    case 'library.scan':return importFiles([],{scan:true,touched:null})
     case 'data.open':assert(!(await shell.openPath(data)));return true
-    case 'library.open':assert(!(await shell.openPath(inbox)));return true
+    case 'library.open':{
+      await queue
+      const dir=value?.id?await folders.locate(value.id,value.groupId):modelFolder
+      assert(dir && (await fs.promises.lstat(dir)).isDirectory(),'没有找到模型目录。请在模型库里刷新后重试。')
+      assert(!(await shell.openPath(dir)),'无法打开模型文件夹。请检查本机访问权限。')
+      return true
+    }
+    case 'transfer.preview':return packageDialog(false)
+    case 'transfer.export':return packageDialog(true,value)
+    case 'transfer.import':return importPackage(value)
     case 'library.core':return installCore()
     case 'library.sdk':await shell.openExternal('https://www.live2d.com/en/sdk/download/web/');return true
-    case 'role.export':return transferRole(true)
-    case 'role.import':return transferRole(false)
     case 'copy':clipboard.writeText(cut(value,15000));return true
     default:throw Error('UNSUPPORTED')
   }
@@ -661,28 +769,19 @@ function ipc(){
     }
   })
 }
-function inboxFolder(){
-  // The app can be run from Desktop or Downloads without access to siblings.
-  const folder=test&&process.env.SUZU_TEST_MODELS?process.env.SUZU_TEST_MODELS:path.join(builtins?data:side,'models')
-  try {
-    if(dev || fs.existsSync(folder)) {
-      fs.mkdirSync(folder,{recursive:true})
-      return folder
-    }
-  } catch {}
-  const fallback=path.join(data,'models')
-  fs.mkdirSync(fallback,{recursive:true})
-  return fallback
-}
 async function start(){
-  inbox=inboxFolder()
+  fs.mkdirSync(modelFolder,{recursive:true,mode:0o700})
   configureWindows()
-  cores=coreStore(path.join(data,'runtime'),path.join(root,'runtime'))
-  library=createLibrary(path.join(data,'library'))
+  cores=coreStore(path.join(data,'runtime'),fixtures?path.join(project,'runtime'):null)
+  library=createLibrary(libraryDir)
+  if(fixtures)require(path.join(project,'tests/fixtures.cjs'))
   store=openStore(path.join(data,'suzu.sqlite'),ui)
+  folders=createFolders({root:modelFolder,library})
+  packs=createPacks(path.join(data,'voices'))
+  transfer=createTransfer({library,store,packs})
   greeting=say(store.role,'greeting')
   const credentials=mac && app.isPackaged?macCredentials({root,store,safeStorage}):safeStorage
-  voiceService=createVoice({store,safeStorage:credentials,packDir:path.join(dev?path.join(assets,'private'):root,'voices/rana')})
+  voiceService=createVoice({store,safeStorage:credentials,packs})
   chat=createChat({store,safeStorage:credentials,desktopCapturer,systemPreferences,shell,notify,wantsJa:voiceService.wantsJa,
     onKeyAccess:(base,issue)=>{if(!quitting)reader?.keyAccess(base,issue)},
     ownSources:()=>[panel,pet].filter(alive).map(w=>w.getMediaSourceId())})
@@ -706,8 +805,8 @@ async function start(){
     }})
   protocol.handle('suzu',protocolHandler(path.join(project,'dist'),library,cores))
   ipc()
-  models=await library.list()
-  await importFiles(builtins && fs.existsSync(builtins)?[builtins,inbox]:[inbox],true)
+  const source=(test && process.env.SUZU_TEST_MODELS) || (fixtures && path.join(project,'models'))
+  await importFiles(source && fs.existsSync(source) && source!==modelFolder?[source]:[],{startup:true})
   if(!test)makeTray()
   makePet()
   await reader.start()
@@ -716,22 +815,31 @@ async function start(){
     powerMonitor.on(resume,()=>{suspended.delete(pause);if(!suspended.size)reader.suspend(false)})
   }
   const background=process.argv.includes('--start-hidden') || (mac && app.isPackaged && app.getLoginItemSettings().wasOpenedAtLogin)
-  if(process.argv.includes('--theme'))open('theme')
+  if(process.argv.includes('--library'))open('library')
+  else if(process.argv.includes('--theme'))open('theme')
   else if(process.argv.includes('--reader'))open('reader')
+  else if(store.firstRun && !test && !models.length && !background && !process.argv.includes('--panel'))open('library')
   else if(process.argv.includes('--panel') || (!background && (store.state.desktop.panel || (store.firstRun && isText()) || test)))open()
   else if(mac) app.dock?.hide()
   cursorTimer=setInterval(cursor,1000/40)
   for(const type of ['display-removed','display-metrics-changed','display-added'])screen.on(type,()=>{layout();settleAfterShow()})
   try {
-    observer=fs.watch(inbox,{recursive:true,persistent:false},(_event,file)=>{
+    let changes=new Set()
+    observer=fs.watch(modelFolder,{recursive:true,persistent:false},(_event,file)=>{
       if(file && /(?:^|[\\/])\./.test(file))return
+      if(!file || changes?.size>=10000)changes=null
+      else changes?.add(file)
       clearTimeout(refreshWatcher)
-      refreshWatcher=setTimeout(()=>importFiles([inbox],true).catch(()=>{}),2000)
+      refreshWatcher=setTimeout(()=>{
+        const touched=changes && [...changes]
+        changes=new Set()
+        void importFiles([],{scan:true,touched}).catch(()=>{})
+      },2000)
     })
     observer.on('error',()=>observer?.close())
   }catch{}
   app.on('activate',()=>{if(!quitting)open(lastPage)})
-  app.on('second-instance',(_event,args)=>{if(!quitting)open(args.includes('--theme')?'theme':args.includes('--reader')?'reader':lastPage)})
+  app.on('second-instance',(_event,args)=>{if(!quitting)open(args.includes('--library')?'library':args.includes('--theme')?'theme':args.includes('--reader')?'reader':lastPage)})
 }
 app.on('window-all-closed',()=>{})
 app.on('before-quit',()=>{
