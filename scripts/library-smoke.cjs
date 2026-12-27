@@ -27,12 +27,14 @@ async function until(fn,why){
   }
   throw Error('timeout: '+why)
 }
-function fixture(){
+async function fixture(){
   fs.mkdirSync(blank)
   fs.mkdirSync(report,{recursive:true})
   if(process.env.SUZU_TEST_IMPORT){
-    fs.cpSync(process.env.SUZU_TEST_IMPORT,outfit,{recursive:true})
-    const original=fs.readdirSync(outfit).find(f=>f.endsWith('.model3.json'))
+    // Node 22 on Windows can corrupt non-ASCII paths in recursive cpSync.
+    await fs.promises.cp(process.env.SUZU_TEST_IMPORT,outfit,{recursive:true})
+    const original=fs.readdirSync(outfit).find(f=>/^(?:.+\.)?model3\.json$/i.test(f))
+    assert(original,'SUZU_TEST_IMPORT 应指向包含 .model3.json 的模型目录')
     const source=path.join(outfit,original)
     const manifest=JSON.parse(fs.readFileSync(source,'utf8'))
     delete manifest.name
@@ -51,7 +53,9 @@ async function start(session,restart=false){
   const profile=path.join(base,'profile')
   const args=binary?['--user-data-dir='+profile]:[path.resolve('.')]
   if(!binary||restart)args.push('--library')
-  app=await _electron.launch({args:[...args,'--mute-audio'],env:{...process.env,SUZU_TEST_ROOT:base,SUZU_TEST_MODELS:blank},
+  // The synthetic MOC is only a format fixture. Don't feed it to an installed SDK.
+  const env={...process.env,SUZU_TEST_ROOT:base,SUZU_TEST_MODELS:blank,SUZU_TEST_BLANK:process.env.SUZU_TEST_IMPORT?'':'1'}
+  app=await _electron.launch({args:[...args,'--mute-audio'],env,
     ...(binary?{executablePath:path.resolve(binary)}:{})})
   assert.equal(await app.evaluate(({app})=>app.getPath('userData')),profile)
   app.on('window',w=>w.on('pageerror',e=>errors.push(e.message)))
@@ -63,7 +67,7 @@ async function start(session,restart=false){
     assert.equal(s.models.length,0)
     assert.equal(s.characters.length,1)
     assert.equal(s.characters[0].name,'铃音')
-    if(!process.env.SUZU_TEST_IMPORT&&s.cores[3])throw Error('Set SUZU_TEST_IMPORT to your local Cubism 3 model directory when Core is available')
+    if(!process.env.SUZU_TEST_IMPORT)assert(!s.cores[3])
   }
   await app.evaluate(({dialog},[outfit,bundle])=>{
     dialog.showOpenDialog=async(_win,options)=>({canceled:false,filePaths:[options.properties.includes('openDirectory')?outfit:bundle]})
@@ -74,7 +78,7 @@ async function start(session,restart=false){
 const shot=async name=>{await delay(340);await p.screenshot({path:path.join(report,name+'.png'),scale:'css'})}
 const close=async()=>{if(app)await app.close();app=p=null}
 async function main(){
-  fixture()
+  await fixture()
   const s=await start('first')
   await shot('welcome')
   await button(p,ui.library.folder).click()

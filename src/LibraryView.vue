@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {Archive,Boxes,Check,ChevronRight,CircleAlert,Download,FileArchive,FolderOpen,FolderPlus,HardDrive,PackageOpen,Plus,RefreshCw,Search,Shirt,UserRound,X,CheckSquare,Users,Ellipsis,ArrowRight} from '@lucide/vue'
-import {t,state,role,call,save,perform,scanBusy,pictures,equipped,navigate,ready,showNew,toast,pendingKey,type Model,type Scan} from './store'
+import {t,state,role,call,save,perform,scanBusy,pictures,equipped,navigate,ready,showNew,toast,pendingKey,help,type Model,type Scan} from './store'
 import {reviewImport,review,sourceGroup,showAdd,importing} from './catalog'
 import {previewModels,picId,avatarClass} from './preview'
 import {openImport} from './Transfer'
@@ -12,6 +12,7 @@ const batch=ref(false)
 const detailId=ref('')
 const rename=ref('')
 const engine=ref(false)
+const downloading=computed(()=>pendingKey.value==='library.download')
 const manage=ref(false)
 const wear=ref(true)
 const grid=ref<HTMLElement>()
@@ -79,8 +80,10 @@ async function importAction(mode:'file'|'folder'|'scan'){
   const result=await perform('library.'+mode,()=>call<Scan|null>('library.'+mode))
   if(result)await reviewImport(result)
 }
-function action(mode:'core'|'sdk'|'open',id?:string){
-  return perform('library.'+mode,()=>call('library.'+mode,id?{id,groupId:activeGroup.value?.id}:undefined))
+function action(mode:'core'|'download'|'sdk'|'proprietary'|'openLicense'|'open',id?:string){
+  const key='library.'+mode
+  return perform(key,()=>call(key,id?{id,groupId:activeGroup.value?.id}:undefined),
+    mode==='download'||mode==='core'?help.CORE_OK:undefined)
 }
 function actionLabel(m:Model){
   if(!activeGroup.value && !owners.value.get(m.id)?.includes(role.value.id))return '添加到角色'
@@ -258,13 +261,21 @@ function version(v:number){return v===2?'Cubism 2.1':'Cubism 3 / 4 / 5'}
         <div class="scroller stack">
           <p class="muted" v-if="missing.length">模型已保存。要在桌面上显示，请安装 {{missing.map(version).join(' 和 ')}} 的运行库。每个版本只装一次。</p>
           <p class="muted" v-else>运行库负责显示模型，每个版本只装一次。请只安装可信来源的文件。</p>
-          <div class="faint-box stack" v-for="v in ([3,2] as const)" :key="v">
-            <div class="row spread"><b>{{version(v)}}</b><span class="pill" :class="state.cores[v]?'good':'warm'">{{state.cores[v]?c.ready:'尚未安装'}}</span></div>
-            <p class="field-note">{{v===3?'对应 .model3.json，选择官方 Web SDK 的 ZIP 或 live2dcubismcore.min.js。':'对应 .model.json，需要自行准备可信的旧版 live2d.min.js。'}}</p>
-            <button v-if="v===3 && !state.cores[v]" class="btn sm" @click="action('sdk')">{{c.sdk}}<ArrowRight/></button>
+          <div class="faint-box stack runtime" v-for="v in ([3,2] as const)" :key="v">
+            <div class="row spread"><b>{{version(v)}}</b><span class="pill" :title="state.cores[v]" :class="state.cores[v]?'good':'warm'">{{state.cores[v]?c.ready:'尚未安装'}}</span></div>
+            <p class="field-note">{{v===3?'对应 .model3.json，支持官方 Web SDK 的 ZIP 或 live2dcubismcore.min.js。':'对应 .model.json，需要自行准备可信的旧版 live2d.min.js。'}}</p>
+            <template v-if="v===3 && !state.cores[3]">
+              <div class="row wrap">
+                <button class="btn primary" :disabled="!!pendingKey" @click="action('download')" aria-describedby="core-terms">
+                  <RefreshCw v-if="downloading" class="spin"/><Download v-else/>{{downloading?c.downloading:c.download}}
+                </button>
+                <button class="btn sm plain" :disabled="!!pendingKey" @click="action('sdk')">{{c.sdk}}<ArrowRight/></button>
+              </div>
+              <p id="core-terms" class="field-note">{{c.agreement}}<button @click="action('proprietary')">{{c.proprietary}}</button>和<button @click="action('openLicense')">{{c.openLicense}}</button>。</p>
+            </template>
           </div>
         </div>
-        <footer class="dialog-foot"><button class="btn plain" @click="close">返回</button><button class="btn primary" @click="action('core')"><Download/>{{c.engine}}</button></footer>
+        <footer class="dialog-foot"><button class="btn plain" @click="close">返回</button><button class="btn" :class="{primary:state.cores[3]}" :disabled="!!pendingKey" @click="action('core')"><FolderOpen/>{{c.localCore}}</button></footer>
       </template>
       <template v-else>
         <p class="muted">选整个文件夹，保留里面的贴图和动作。如果拿到的是 ZIP，直接选中它即可。</p>
@@ -327,5 +338,6 @@ function version(v:number){return v===2?'Cubism 2.1':'Cubism 3 / 4 / 5'}
 .dialog .field-note{overflow-wrap:anywhere;user-select:text}
 .dialog input[type=checkbox]{accent-color:var(--accent)}
 .spin{animation:spin 1s linear infinite}
+#core-terms button{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 @media(max-width:1000px){.entries{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.group{font-size:13px;gap:6px;padding:7px}.side-foot .btn{padding-inline:5px}}
 </style>

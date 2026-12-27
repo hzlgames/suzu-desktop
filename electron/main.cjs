@@ -1,7 +1,7 @@
 'use strict'
 const {collectionOf}=require('./collections.cjs')
 const {app,BrowserWindow,ipcMain,Menu,Tray,screen,protocol,dialog,shell,nativeImage,desktopCapturer,
-  safeStorage,systemPreferences,session,clipboard,powerMonitor} = require('electron')
+  safeStorage,systemPreferences,session,clipboard,powerMonitor,net} = require('electron')
 const fs=require('node:fs')
 const path=require('node:path')
 const {openStore,assert,cut,personas,cap}=require('./data.cjs')
@@ -9,7 +9,7 @@ const {createFolders}=require('./folders.cjs')
 const {createTransfer,isRolePackage}=require('./transfer.cjs')
 const catalog=require('./catalog.cjs')
 const {createLibrary}=require('./library.cjs')
-const {coreStore,readCore,protocolHandler}=require('./assets.cjs')
+const {coreStore,readCore,downloadCore,protocolHandler}=require('./assets.cjs')
 const {createChat}=require('./chat.cjs')
 const {banks}=require('./personas.cjs')
 const {createPacks}=require('./packs.cjs')
@@ -606,7 +606,7 @@ async function importModels(which) {
   if(answer.canceled)return null
   return importFiles(answer.filePaths)
 }
-async function installCore(){
+async function chooseCore(){
   const selection=await dialog.showOpenDialog(panel,{title:ui.library.engine,properties:['openFile'],filters:[
     {name:'Cubism SDK for Web',extensions:['js','zip']}]})
   if(selection.canceled)return null
@@ -615,7 +615,17 @@ async function installCore(){
   const ask=await dialog.showMessageBox(panel,{type:'question',message:help.CORE_ASK,detail:help.CORE_HINT+'\n\n'+candidate.name+
     '\nSHA-256  '+candidate.hash,buttons:[ui.common.cancel,ui.common.confirm],defaultId:0,cancelId:0})
   if(ask.response!==1)return null
-  await cores.install(candidate)
+  return candidate
+}
+let installingCore=false
+async function installCore(online){
+  if(installingCore || (online && cores.info()[3]))return null
+  installingCore=true
+  try{
+    const candidate=online?await downloadCore((url,options)=>net.fetch(url,options)):await chooseCore()
+    if(!candidate)return null
+    try{await cores.install(candidate)}catch{throw Error('CORE_WRITE')}
+  }finally{installingCore=false}
   layout()
   publish()
   // A loaded SDK owns process-global state. A hot swap would mix incompatible API objects.
@@ -714,8 +724,11 @@ async function handle(event,kind,value) {
     case 'transfer.preview':return packageDialog(false)
     case 'transfer.export':return packageDialog(true,value)
     case 'transfer.import':return importPackage(value)
-    case 'library.core':return installCore()
-    case 'library.sdk':await shell.openExternal('https://www.live2d.com/en/sdk/download/web/');return true
+    case 'library.core':return installCore(false)
+    case 'library.download':return installCore(true)
+    case 'library.sdk':await shell.openExternal('https://www.live2d.com/zh-CHS/sdk/download/web/');return true
+    case 'library.proprietary':await shell.openExternal('https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_cn.html');return true
+    case 'library.openLicense':await shell.openExternal('https://www.live2d.com/eula/live2d-open-software-license-agreement_cn.html');return true
     case 'copy':clipboard.writeText(cut(value,15000));return true
     default:throw Error('UNSUPPORTED')
   }

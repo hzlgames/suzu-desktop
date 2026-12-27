@@ -4,6 +4,10 @@ const path=require('node:path')
 const {execFileSync}=require('node:child_process')
 const root=path.resolve(__dirname,'..')
 const output=path.join(root,'integrations')
+function goBinary(){
+  const local=path.join(root,'.work/reader/go/bin',process.platform==='win32'?'go.exe':'go')
+  return process.env.GO_BINARY || (fs.existsSync(local)?local:'go')
+}
 function buildFocus(all=false){
   fs.mkdirSync(output,{recursive:true})
   if(process.platform==='darwin'){
@@ -24,11 +28,9 @@ function buildFocus(all=false){
     }
   }
   if(process.platform==='win32' || all){
-    const local=path.join(root,'.work/reader/go/bin/go')
-    const go=process.env.GO_BINARY || (fs.existsSync(local)?local:'go')
-    execFileSync(go,['build','-trimpath','-buildvcs=false','-ldflags','-s -w -H windowsgui','-o',path.join(output,'suzu-focus.exe'),'./focus'],
+    execFileSync(goBinary(),['build','-trimpath','-buildvcs=false','-ldflags','-s -w -H windowsgui','-o',path.join(output,'suzu-focus.exe'),'./focus'],
       {cwd:path.join(root,'native'),stdio:'inherit',env:{...process.env,CGO_ENABLED:'0',GOOS:'windows',GOARCH:'amd64',GOTOOLCHAIN:'local',GOPROXY:'off',GOCACHE:path.join(root,'.work/reader/go-cache')}})
   }
 }
-module.exports={buildFocus}
+module.exports={buildFocus,goBinary}
 if(require.main===module)buildFocus(process.argv.includes('--all'))

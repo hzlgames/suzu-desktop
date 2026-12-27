@@ -394,7 +394,7 @@ function openStore(filename,ui) {
       return recent.all(owner,Number.isSafeInteger(before)?before:Number.MAX_SAFE_INTEGER,cap(limit,0,80,40)).reverse()
     },
     clear(owner){clear.run(owner)},
-    append(owner,{text,image=false,excerpt=false,mode,answer,emotion,ja}) {
+    append(owner,{text,image=false,excerpt=false,mode,answer,emotion=null,ja}) {
       tx(()=>{
         insert.run(owner,'user',text,Date.now(),mode,null,Number(image),'',Number(excerpt))
         insert.run(owner,'assistant',answer,Date.now(),mode,emotion,0,ja||'',0)

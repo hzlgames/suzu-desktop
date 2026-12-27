@@ -498,6 +498,19 @@ async function main() {
   }
 }
 
+// Local pack:win uses the same icon, version and ASAR checks as the release build.
+module.exports = async function afterPack({electronPlatformName, appOutDir}) {
+  assert.equal(electronPlatformName, 'win32')
+  const file = path.join(appOutDir, 'resources', 'app.asar')
+  const icon = asar.extractFile(file, path.join('resources', 'icon.ico'))
+  const meta = JSON.parse(asar.extractFile(file, 'package.json'))
+  assert.equal(meta.version, pkg.version)
+  const header = hash(asar.getRawHeader(file).headerString)
+  asar.uncache(file)
+  patchWindows(path.join(appOutDir, 'Suzu.exe'), icon)
+  inspectWindows(appOutDir, {meta, header, icon})
+}
+
 if (require.main === module) {
   main().catch(err => { console.error(err); process.exitCode = 1 })
 }

@@ -19,7 +19,7 @@
   "gaze": "互动跟随",
   "reset": "还原桌宠位置",
   "both": "支持 Cubism 2 和 Cubism 3 至 5",
-  "legacy": "旧版使用已停更的 2.1 存档运行库，仅限个人本机测试。",
+  "legacy": "2.1 已停更，请从本地导入 live2d.min.js。",
   "emptylooks": "尚未绑定模型，请前往模型库选择造型。",
   "paused": "动作已暂停",
   "noteTitle": "保存为记忆",

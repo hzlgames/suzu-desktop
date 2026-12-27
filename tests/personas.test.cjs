@@ -3,7 +3,7 @@ require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
-const {DatabaseSync}=require('node:sqlite')
+const {storeFile}=require('./store-file.cjs')
 const {banks}=require('../electron/personas.cjs')
 const {openStore}=require('../electron/data.cjs')
 const {collectionOf}=require('../electron/collections.cjs')
@@ -56,23 +56,20 @@ test('importable templates have complete bilingual interactions, their own aside
   }
 })
 test('startup upgrades only stock fields, leaves edits and explicit connections alone',t=>{
-  const root=temporary(t),file=path.join(root,'db')
-  let store=openStore(file,ui)
+  const {reopen}=storeFile(t)
+  let store=reopen()
   store.update('role.add',{name:'灯',collection:'tomori'})
   store.update('role.add',{name:'custom',collection:'anon'})
-  store.close()
-  const db=new DatabaseSync(file)
-  const data=JSON.parse(db.prepare('select data from config').get().data)
-  const [,tomori,anon]=data.characters
-  Object.assign(tomori,{prompt:'你是高松灯，MyGO!!!!! 的主唱。习惯仔细听，斟酌后才开口。喜欢用小石头和笔记本里的小事表达自己的心情。用自然的口吻陪对方闲聊和一起看东西。没看到的事就直说，别替他人编造经历。',
-    lines:{greeting:{text:'啊，你来了。今天，也想和你说说话。',ja:'あ、来てくれた。今日も、お話ししたいな。'},tap:{text:'edited'}}})
-  Object.assign(anon,{prompt:'my prompt',lines:{greeting:{text:'my greeting'}}})
-  data.ai={...data.ai,preset:'custom',base:'https://local.invalid',model:'my-model',json:false}
-  delete data.ai.output
-  db.prepare('update config set data=?').run(JSON.stringify(data))
-  db.close()
-  store=openStore(file,ui)
-  t.after(()=>store.close())
+  let anon
+  store=reopen(data=>{
+    const tomori=data.characters[1]
+    Object.assign(tomori,{prompt:'你是高松灯，MyGO!!!!! 的主唱。习惯仔细听，斟酌后才开口。喜欢用小石头和笔记本里的小事表达自己的心情。用自然的口吻陪对方闲聊和一起看东西。没看到的事就直说，别替他人编造经历。',
+      lines:{greeting:{text:'啊，你来了。今天，也想和你说说话。',ja:'あ、来てくれた。今日も、お話ししたいな。'},tap:{text:'edited'}}})
+    Object.assign(data.characters[2],{prompt:'my prompt',lines:{greeting:{text:'my greeting'}}})
+    data.ai={...data.ai,preset:'custom',base:'https://local.invalid',model:'my-model',json:false}
+    delete data.ai.output
+    anon=data.characters[2]
+  })
   assert.equal(store.state.ai.output,'prompt')
   assert.equal(store.state.ai.model,'my-model')
   assert.equal(store.state.characters[1].prompt,banks.tomori.persona.prompt)

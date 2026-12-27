@@ -5,7 +5,7 @@ const path=require('node:path')
 const os=require('node:os')
 const fs=require('node:fs')
 const {crc32}=require('node:zlib')
-const {coreStore,protocolHandler,readCore,known}=require('../electron/assets.cjs')
+const {coreStore,protocolHandler,readCore,downloadCore,known}=require('../electron/assets.cjs')
 const temporary=t=>{
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'suzu-runtime-'))
   t.after(()=>fs.rmSync(folder,{recursive:true,force:true}))
@@ -54,6 +54,37 @@ test('SDK ZIP only accepts the Core member, user-confirmed runtime persists and 
   const legacy=path.join(tmp,'live2d.min.js')
   fs.writeFileSync(legacy,stub)
   await assert.rejects(readCore(legacy),/CORE_FILE/)
+})
+test('one-click Core download uses a fixed official URL and rejects unpinned scripts',async()=>{
+  const script='Live2DCubismCore csmGetVersion csmGetMocVersion'.padEnd(16500)
+  let request
+  await assert.rejects(downloadCore(async(url,options)=>{
+    request={url,options}
+    return new Response(script)
+  }),/CORE_VERIFY/)
+  assert.equal(request.url,'https://cubism.live2d.com/sdk-web/core/06/live2dcubismcore.min.js')
+  assert.equal(request.options.redirect,'error')
+  assert.equal(request.options.credentials,'omit')
+})
+test('Core download aborts a stalled request after 30 seconds',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const pending=downloadCore((url,{signal})=>new Promise((resolve,reject)=>{
+    signal.addEventListener('abort',()=>reject(signal.reason),{once:true})
+  }))
+  t.mock.timers.tick(30000)
+  await assert.rejects(pending,/CORE_TIMEOUT/)
+})
+test('Core download rejects network failures, redirects and excessive sizes before installation',async()=>{
+  await assert.rejects(downloadCore(async()=>{throw Error('offline')}),/CORE_NETWORK/)
+  await assert.rejects(downloadCore(async()=>new Response(null,{status:302})),/CORE_NETWORK/)
+  await assert.rejects(downloadCore(async()=>new Response('',{status:503})),/CORE_NETWORK/)
+  await assert.rejects(downloadCore(async()=>new Response('x',{headers:{'content-length':'9000000'}})),/CORE_VERIFY/)
+  const chunks=new ReadableStream({start(controller){
+    controller.enqueue(Buffer.alloc(5*1024*1024))
+    controller.enqueue(Buffer.from('x'))
+    controller.close()
+  }})
+  await assert.rejects(downloadCore(async()=>new Response(chunks)),/CORE_VERIFY/)
 })
 test('renderer protocol serves only approved resources, applies CSP and disallows model scripts',async t=>{
   const tmp=temporary(t)

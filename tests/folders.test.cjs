@@ -222,7 +222,9 @@ test('Windows device names, Unicode normalization, case collisions and unrelated
 test('source links, replaced model paths and symlinks to sibling directories are never followed', async t => {
   const {root, temp, library, folders, add, imported} = await fixture(t)
   const outside = await add(path.join(temp, 'not-models'), 'outside')
-  await fs.symlink(outside, path.join(root, '角色'), 'dir')
+  // Directory junctions exercise the same link checks without elevated Windows privileges.
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  await fs.symlink(outside, path.join(root, '角色'), linkType)
   const model = await imported('inside')
   assert.equal((await folders.scan()).models.length, 0)
   const role = group('角色', [model, '春'])
@@ -231,7 +233,7 @@ test('source links, replaced model paths and symlinks to sibling directories are
   assert.notEqual(first.paths.get(model.id), path.join(root, '角色/春'))
   const target = first.paths.get(model.id)
   await fs.rename(target, path.join(temp, 'previous'))
-  await fs.symlink(outside, target, 'dir')
+  await fs.symlink(outside, target, linkType)
   assert.equal(await folders.locate(model.id), null)
   const again = await folders.sync([role])
   assert.notEqual(again.paths.get(model.id), target)

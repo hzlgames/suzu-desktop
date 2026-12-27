@@ -3,17 +3,14 @@ require('./fixtures.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
-const os=require('node:os')
 const path=require('node:path')
-const {DatabaseSync}=require('node:sqlite')
-const {openStore}=require('../electron/data.cjs')
+const {storeFile}=require('./store-file.cjs')
 const {createChat}=require('../electron/chat.cjs')
 const lines=require('../electron/personas.cjs').banks.rana.pairs
 const {createVoice,filename}=require('../electron/voice.cjs')
 const {parseVoices,createSystemSpeech}=require('../electron/system-speech.cjs')
 const {interactionLines}=require('../electron/lines.cjs')
 const {fixture}=require('./http-fixture.cjs')
-const ui=require('../resources/ui.json')
 const wav=Buffer.alloc(128)
 wav.write('RIFF')
 wav.write('WAVE',8)
@@ -27,27 +24,14 @@ const memoryVault=()=>({
   }
 })
 function context(t){
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'suzu-profiles-'))
-  const file=path.join(dir,'test.db')
+  const {dir,reopen}=storeFile(t)
   const safeStorage=memoryVault()
-  const ctx={file,dir,safeStorage}
-  function reopen(edit){
-    if(ctx.store){
-      ctx.store.close()
-      if(edit){
-        const db=new DatabaseSync(file)
-        const data=JSON.parse(db.prepare('SELECT data FROM config WHERE id=1').get().data)
-        edit(data)
-        db.prepare('UPDATE config SET data=? WHERE id=1').run(JSON.stringify(data))
-        db.close()
-      }
-    }
-    ctx.store=openStore(file,ui)
+  const ctx={dir,safeStorage}
+  ctx.reopen=edit=>{
+    ctx.store=reopen(edit)
     ctx.chat=createChat({store:ctx.store,safeStorage,notify:()=>{}})
   }
-  ctx.reopen=reopen
-  reopen()
-  t.after(()=>{ctx.store.close();fs.rmSync(dir,{force:true,recursive:true})})
+  ctx.reopen()
   return ctx
 }
 test('shared AI survives upgrade; independent AI at the identical endpoint has distinct key, headers and restore behavior',async t=>{

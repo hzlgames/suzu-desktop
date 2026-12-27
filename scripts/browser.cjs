@@ -4,6 +4,7 @@ const path=require('node:path')
 const {execFileSync}=require('node:child_process')
 const {createHash}=require('node:crypto')
 const assert=require('node:assert/strict')
+const {buildFocus,goBinary}=require('./foreground.cjs')
 const spec=require('../resources/bridge.json')
 const root=path.resolve(__dirname,'..')
 const output=path.join(root,'integrations')
@@ -13,8 +14,7 @@ const id=createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest(
   .replace(/./g,v=>String.fromCharCode(97+parseInt(v,16)))
 assert.equal(id,spec.id)
 function buildNative(){
-  const local=path.join(root,'.work/reader/go/bin/go')
-  const go=process.env.GO_BINARY || (fs.existsSync(local)?local:'go')
+  const go=goBinary()
   const opts={cwd:path.join(root,'native'),env:{...process.env,CGO_ENABLED:'0',GOTOOLCHAIN:'local',GOPROXY:'off',GOCACHE:path.join(root,'.work/reader/go-cache')}}
   fs.mkdirSync(output,{recursive:true})
   const license=path.join(execFileSync(go,['env','GOROOT'],opts).toString().trim(),'LICENSE')
@@ -50,7 +50,7 @@ async function extension(){
   console.log('Suzu-Browser',version,id)
 }
 if(require.main===module) (async()=>{
- require('./foreground.cjs').buildFocus(process.argv.includes('--all') || process.argv.includes('--native'))
+ buildFocus(process.argv.includes('--all') || process.argv.includes('--native'))
  if(process.argv.includes('--native') || process.argv.includes('--all'))buildNative()
  if(!process.argv.includes('--native'))await extension()
 })().catch(e=>{console.error(e);process.exitCode=1})

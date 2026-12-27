@@ -15,7 +15,7 @@
     "smoke": "node scripts/smoke.cjs",
     "check": "npm run typecheck && npm run build && npm run test && npm run smoke && npm run test:theme",
     "pack:mac": "npm run build && electron-builder --mac dir --arm64",
-    "pack:win": "npm run build && electron-builder --win dir --x64",
+    "pack:win": "npm run build:native && vite build && electron-builder --win dir --x64 --config.afterPack=./scripts/release.cjs",
     "dist": "node scripts/release.cjs",
     "dist:clean": "node scripts/release.cjs --clean",
     "test:models": "node --test tests/library.local.cjs tests/live.webgl.cjs tests/live.local.cjs",

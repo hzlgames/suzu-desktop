@@ -547,11 +547,22 @@ function validSummary(model, id) {
     Array.isArray(model.motions) && model.motions.every(m =>
       typeof m?.group === 'string' && typeof m.name === 'string' && Number.isSafeInteger(m.index) && m.index >= 0)
 }
-async function verifyFile(filename, expected) {
+async function verifyFile(filename, {hash: expected, bytes: size, stamp}) {
   const hash = createHash('sha256')
-  const stream = fs.createReadStream(filename, {flags: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)})
-  for await (const block of stream) hash.update(block)
-  return hash.digest('hex') === expected
+  const handle = await fsp.open(filename, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
+  try {
+    const buffer = Buffer.allocUnsafe(Math.min(size, 256 * 1024))
+    let offset = 0
+    while (offset < size) {
+      const {bytesRead} = await handle.read(buffer, 0, Math.min(buffer.length, size - offset), offset)
+      if (!bytesRead) return false
+      hash.update(buffer.subarray(0, bytesRead))
+      offset += bytesRead
+    }
+    return hash.digest('hex') === expected && fingerprint(await handle.stat()) === stamp
+  } finally {
+    await handle.close()
+  }
 }
 
 function createLibrary(root) {
@@ -581,18 +592,25 @@ function createLibrary(root) {
       if (!validSummary(model, id) || !Array.isArray(files) ||
           files.length < 3 || files.length > MAX_ASSETS + 1) return null
       const dir = posix.dirname(model.entry)
-      for (const [i, file] of files.entries()) {
+      async function checkFile(i) {
+        const file = files[i]
         if (!safePath(file.path) || typeof file.suffix !== 'string' || !ALLOWED_SUFFIX.test(file.suffix) ||
-            typeof file.hash !== 'string' || !ID.test(file.hash)) return null
+            typeof file.hash !== 'string' || !ID.test(file.hash)) return false
         const name = diskName(i, file.suffix)
-        if (i < files.length - 1 && file.path !== posix.join(dir, 'assets', name)) return null
+        if (i < files.length - 1 && file.path !== posix.join(dir, 'assets', name)) return false
         const filename = path.join(folder, name)
         const stat = await fsp.lstat(filename)
-        if (!stat.isFile() || stat.size !== file.bytes || stat.size > MAX_FILE) return null
+        if (!stat.isFile() || stat.size !== file.bytes || stat.size > MAX_FILE) return false
         const seen = available.get(id)?.get(file.path)
         file.stamp = fingerprint(stat)
-        if ((!seen || seen.stamp !== file.stamp || seen.hash !== file.hash) &&
-            !(await verifyFile(filename, file.hash))) return null
+        if (seen?.stamp === file.stamp && seen.hash === file.hash) return true
+        return verifyFile(filename, file)
+      }
+      // Overlap small reads, but close every handle before Windows can rename a bad cache.
+      const batch = 12
+      for (let i = 0; i < files.length; i += batch) {
+        const checks = await Promise.allSettled(files.slice(i, i + batch).map((_, j) => checkFile(i + j)))
+        if (checks.some(r => r.status !== 'fulfilled' || !r.value)) return null
       }
       if (files.at(-1).path !== model.entry ||
           files.at(-1).suffix !== (model.version === 3 ? 'model3.json' : 'model.json') ||

@@ -12,6 +12,31 @@ const known={
 }
 const digest = bytes=>createHash('sha256').update(bytes).digest('hex')
 const maxCore=5*1024*1024
+// Live2D's versioned Cubism 5.3 endpoint. Never execute an unreviewed update.
+const coreUrl='https://cubism.live2d.com/sdk-web/core/06/live2dcubismcore.min.js'
+async function downloadCore(fetcher) {
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),30000)
+  const chunks=[]
+  let size=0
+  try {
+    const response=await fetcher(coreUrl,{signal:controller.signal,redirect:'error',credentials:'omit'})
+    assert(response.status===200 && response.body && !response.redirected,'CORE_NETWORK')
+    assert(Number(response.headers.get('content-length'))<=maxCore,'CORE_VERIFY')
+    for await(const chunk of response.body){
+      size+=chunk.length
+      assert(size<=maxCore,'CORE_VERIFY')
+      chunks.push(chunk)
+    }
+  }catch(err){
+    if(controller.signal.aborted)throw Error('CORE_TIMEOUT')
+    controller.abort()
+    throw Error(err.message==='CORE_VERIFY'?'CORE_VERIFY':'CORE_NETWORK')
+  }finally{clearTimeout(timeout)}
+  const data=Buffer.concat(chunks)
+  assert(digest(data)===known[files[3]],'CORE_VERIFY')
+  return checkCore(files[3],data)
+}
 function checkCore(name,data) {
   assert(data.length>=16384 && data.length<=maxCore,'CORE_FILE')
   const text=data.toString('utf8')
@@ -62,7 +87,7 @@ function coreStore(folder,defaultPath) {
   const map=new Map()
   fs.mkdirSync(folder,{recursive:true})
   for(const name of Object.values(files)) {
-    // Only pinned development SDKs or a file explicitly confirmed via the native file picker.
+    // Development SDKs must match the pin. Installed files must match their saved digest.
     for (const source of [folder,defaultPath].filter(Boolean)) {
       try {
         const filename=path.join(source,name)
@@ -119,4 +144,4 @@ function protocolHandler(dist,library,cores) {
     }catch{return new Response('Not found',{status:404})}
   }
 }
-module.exports={coreStore,protocolHandler,readCore,known}
+module.exports={coreStore,protocolHandler,readCore,downloadCore,known}

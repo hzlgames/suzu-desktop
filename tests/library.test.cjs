@@ -413,6 +413,27 @@ test('same-size cache corruption is detected, hidden from the renderer, and repa
   assert.equal((await manifest(library, m)).Version, 3)
 })
 
+test('large assets and later batches are verified before exposing or repairing a model', async t => {
+  const textures = Array.from({length: 20}, (_, i) => 'tex/' + i + '.png')
+  const {src, cache, library} = await fixture(t, {
+    'demo.model3.json': {Version: 3, FileReferences: {Moc: 'demo.moc3', Textures: textures}},
+    'demo.moc3': Buffer.concat([moc, Buffer.alloc(600000)]),
+    ...Object.fromEntries(textures.map(name => [name, png]))
+  })
+  const {models: [m]} = await library.importPath(src)
+  const reopened = createLibrary(cache)
+  assert.deepEqual(await reopened.list(), [m])
+  const refs = (await manifest(reopened, m)).FileReferences
+  for (const ref of [refs.Moc, refs.Textures.at(-1)]) {
+    const filename = reopened.resolve(m.id, ref)
+    const data = await fs.readFile(filename)
+    data[data.length - 1] ^= 1
+    await fs.writeFile(filename, data)
+    assert.deepEqual(await createLibrary(cache).list(), [])
+    assert.deepEqual((await reopened.importPath(src)).models, [m])
+  }
+})
+
 test('nested ZIP entry names containing Unicode, spaces and URL punctuation map to renderer-safe paths', async t => {
   const {src, library} = await fixture(t)
   const header = '衣柜 #100%/白色?'

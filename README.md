@@ -15,13 +15,15 @@ Suzu 是一款可以在 macOS 和 Windows 上使用的 Live2D 桌面伙伴。你
 
 1. **有模型**就把整个文件夹或普通 ZIP 拖入「模型库」，选角色或新建，确认换上。原文件留在原处。
 2. **收到朋友的角色包**就点「导入角色包」，选择 `.suzu.zip`，检查角色资料和模型后确认。无需解压。
-3. **出现运行库提示**就点「Live2D 运行库 → 安装运行库」。每个版本只装一次。运行库会执行代码，请核对许可、文件名和来源。
+3. **出现运行库提示**就打开「模型库 → Live2D 运行库」。每个版本只装一次。运行库会执行代码，请核对许可、文件名和来源。
 4. **有单独的语音包**就点「语音 → 导入语音包」，选择 `.suzu-voice.zip`，确认要绑定的角色。无需解压。
 
 | 模型 | 安装哪个运行库 |
 | --- | --- |
 | Cubism 3 / 4 / 5，`.model3.json` + `.moc3` | [Live2D 官方 Cubism SDK for Web](https://www.live2d.com/en/sdk/download/web/) 的 ZIP 或其中的 `Core/live2dcubismcore.min.js` |
 | Cubism 2.1，`.model.json` + `.moc` | 自行准备合法、可信的旧版 `live2d.min.js` |
+
+使用 Cubism 3 / 4 / 5 时，如果界面有「一键下载安装」，请先阅读按钮下方的两份协议。同意后点击按钮，Suzu 会从 Live2D 官网下载运行库，校验通过后安装并刷新窗口。如果没有这个按钮或下载失败，点「安装运行库」或「本地导入」，选择上表中的文件。Cubism 2.1 只支持本地导入。
 
 左上角可以「切换角色」。在「模型库」按角色浏览、搜索、改名或批量整理。想直接管理文件，点「我的模型文件夹」，按 **角色名 / 模型名 / 模型文件** 放置。详细示例见[模型说明](models/README.md)。
 
@@ -85,7 +87,7 @@ npm start
 
 如需浏览器扩展连接，两平台都要准备 Go 1.22+，在 `npm ci` 后、`npm start` 前执行 `npm run build:native`。
 
-开发时也可将模型放入 `models/` 并保留相对路径，或将 Core 放入 `runtime/`。只有匹配 `electron/assets.cjs` 内置 SHA-256 的版本会自动加载，其他可信版本请在模型库中确认安装。
+本地测试可将模型放入 `models/` 并保留相对路径，或将 Core 放入 `runtime/`。测试只会自动加载与 `electron/assets.cjs` 内置 SHA-256 匹配的 Core。日常使用时请在模型库安装运行库并导入模型。
 
 ### 测试与打包
 
@@ -94,8 +96,8 @@ npm start
 - 扩展联调需先执行 `npm run build:native`、`npm run build`、`npx playwright install chromium`，再运行 `npm run test:browser`，过程使用隔离配置与本机模拟服务。
 - `npm run test:companion` 按实际经过的时间，验证同一页连续陪看与去重。`node scripts/screen-probe.cjs` 显式检查本机签名包的真实取景，只输出尺寸和耗时等元数据。
 - `node scripts/credentials-smoke.cjs .work/上一版目录 release` 在隔离配置中用测试值验证两个新版签名包之间的凭据兼容性，不读取个人配置。两个目录都需要包含新版独立凭据组件。
-- `npm run pack:mac` 与 `npm run pack:win` 仅用于本机测试打包，打包前需执行 `npm run build:native`。所有构建均排除个人模型、角色模板、运行库和语音包。
-- `npm run test:library` 在两套临时配置间验证导入、改名、共享、迁移和重启。开发环境已装 Core 时用环境变量 `SUZU_TEST_IMPORT` 指向自行准备的一个 Cubism 3 模型文件夹。
+- `npm run pack:mac` 与 `npm run pack:win` 用于本机测试打包。Mac 版打包前需执行 `npm run build:native`。Windows 版会自动构建原生组件，写入并校验图标和版本号。在 Windows x64 上可用 `npm run pack:win -- --config.electronDist=node_modules/electron/dist` 复用已安装的 Electron。所有构建均排除个人模型、角色模板、运行库和语音包。
+- `npm run test:library` 在两套临时配置间验证导入、改名、共享、迁移和重启。默认使用模拟模型。要检查实际渲染，请将匹配的 Core 放入 `runtime/`，再用环境变量 `SUZU_TEST_IMPORT` 指向一个 Cubism 3 模型文件夹。
 - `npm run dist -- --output .work/clean` 在配置了签名身份和原生工具链的 Mac 上构建纯框架双平台包，并检查 ZIP、资源清单和签名。
 
 ### 本机 macOS 签名
